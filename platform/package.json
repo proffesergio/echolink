@@ -13,7 +13,8 @@
     "test:browser": "node --env-file=.env.test.local scripts/browser-verify.mjs",
     "test:demo": "node scripts/demo-browser-verify.mjs",
     "test:prepare": "node --env-file=.env.test.local scripts/migrate.mjs && node --env-file=.env.test.local scripts/setup-auth.mjs && node --env-file=.env.test.local scripts/grant-test-runtime.mjs",
-    "test:unit": "node scripts/unit-tests.mjs"
+    "test:unit": "node scripts/unit-tests.mjs",
+    "test:queue-ui": "node scripts/queue-care-browser-verify.mjs"
   },
   "dependencies": {
     "@huggingface/inference": "^4.13.32",

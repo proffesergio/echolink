@@ -2,13 +2,19 @@
 
 Read this page first; `PROJECT_MEMORY.json` maps files and relationships.
 
+## Queue care controls — November 15 (approved, verified; release pending)
+
+- Approved version6 is implemented above Needs attention. Per-profile status, cleanup limits/toggle, bounded recovery and Archive navigation use the existing tenant-scoped API. Unsaved edits survive row switches and refreshes; paused/offline/older-worker actions are guarded. Backend policies, delivery receipts and running services are unchanged.
+- Hosted 12ui conversion 4d1ed884/export bba13722 succeeded; alignment kit completed with 52.7% whole-page overlap. Applied only selector-verified panel deltas and the exported icon; preserved the existing CMS shell and real controls. Exact files/evidence: docs/QUEUE_CARE_2026-11-15.md.
+- Isolated build plus mocked browser verification at 1440/768/390/320 passed, including mutation/refresh races, errors and profile-scoped actions. The fixture blocks all nonfixture origins; no real post, model call or production setting mutation occurred. Source push/CI remains to be recorded.
+
 ## Automatic queue care — November15 (runtime active)
 
 - Owner requested bounded attention queues and independent scheduling for NobleSeek/Fabrything. Full scope/checks: docs/QUEUE_CARE_2026-11-15.md. SQL023 is applied to the verified primary after a private backup. Graceful drains activated queueCareVersion1; PostgreSQL, Ollama and ambiguous receipts remain preserved.
 - Archived230 NobleSeek and55 Fabrything routine failures with history. Initial checkpoint: NobleSeek28 attention (20 routine +three human safety +five confirmed website/social corrections); Fabrything21 (20 routine +one uncertain receipt). One real catalog recovery scheduled18:12 Dhaka with zero caption inference calls. Booked delivery continues; these counts are a checkpoint, not fixed dashboard totals.
 - Default routine cap20, retention24h, maximum two product recoveries; one recovery per check and normal calendar demand. Human approvals/safety, active work, delivered/unknown attempts and reservations are protected. Insufficient source candidates archive before writing; original hashes remain. Five failed preparations pause only that profile15m. Existing fair turns/single local inference remain.
 - Missing commerce bullets use catalog fallback before validation. News writer ceiling240s/reviewer180s/shared repair budget540s; source/factual/originality/crisis checks and both memory guards remain. Daily throughput is unmeasured;150/day at10-minute gaps cannot exceed144/day.
-- Authenticated per-profile queue-care API supports policy and bounded recovery. Hosted CMS control-panel version6 awaits visual approval;12ui rejected design scope and its conversion planner requires reconciliation. No new frontend panel or visual alignment is claimed. Personal and blog policies remain intact.
+- Authenticated per-profile queue-care API supports policy and bounded recovery. Owner approved CMS control-panel version6. The frontend panel is implemented and verified; hosted12ui conversion/export and scoped alignment completed. Its release status is tracked below. Personal and blog policies remain intact.
 - Source cbe0bc4 is pushed. Actions43680484576 test/deploy and Vercel2mE1ckQQ5ApQ9F8VJpSDLuci71es succeeded; public health200 reports queueCareVersion1 and publishing enabled. At05:20Z NobleSeek’s next two news slots were supplied and Fabrything’s calendar buffer was healthy. Checks:290 portable,14 disposable SQL/all23 migrations,25 focused and63 root pass; no synthetic publication/model QA.
 
 ## Sibling storefront first-paint correction — November15 (live)

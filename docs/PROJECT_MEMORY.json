@@ -255,6 +255,11 @@
       "id": "queue-care",
       "file": "platform/server/queue-maintenance.mjs",
       "role": "Tenant-scoped bounded hold archival, catalog recovery, protected receipt/approval selection and per-profile cooldowns"
+    },
+    {
+      "id": "queue-care-ui",
+      "file": "platform/client/queue-care.jsx",
+      "role": "Approved per-profile queue controls, bounded status reads, preserved drafts and guarded operator actions"
     }
   ],
   "edges": [
@@ -577,10 +582,34 @@
       "syntheticPublications": 0
     },
     "ui": {
-      "status": "awaiting visual approval",
+      "status": "approved, implemented and verified; deployment pending",
       "preview": "https://p.superdesign.dev/draft/bf61d3ec-2014-44b2-9b5d-ad1849c694fe",
       "version": 6,
-      "twelveUi": "design missing_scope; authorization expired; recorded conversion/resume planner requires reconciliation; no completed output"
+      "twelveUi": "Hosted conversion and responsive export succeeded; prior local/auth blockers superseded. Scoped alignment complete with52.7% whole-page overlap, not a60% gate pass.",
+      "conversion": "4d1ed884-87c1-420a-8b78-f7da8486c1de",
+      "responsiveExport": "bba13722-adc2-4ad3-bd57-232f427fa004",
+      "files": [
+        "platform/client/queue-care.jsx",
+        "platform/client/queue-care.css",
+        "platform/client/assets/cms/queue-care-list.svg",
+        "platform/client/app.jsx",
+        "platform/scripts/queue-care-browser-verify.mjs",
+        "platform/test/fixtures/queue-care-ui.mjs",
+        "platform/package.json"
+      ],
+      "verification": {
+        "build": "isolated production build passed",
+        "widths": [
+          1440,
+          768,
+          390,
+          320
+        ],
+        "browser": "passed; profile isolation, stale reads, mutation polling, drafts, paused/offline/old worker guards, scoped Archive and bounded actions",
+        "nonfixtureOrigins": "blocked",
+        "realPublications": 0
+      },
+      "runtimeChanges": false
     },
     "guards": "Human approval, sensitive review, active tasks, delivered/unknown receipts, quotas, factual/originality checks and emergency memory admission remain protected.",
     "sourceCommit": "cbe0bc4",
