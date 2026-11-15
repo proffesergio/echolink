@@ -580,8 +580,25 @@
       "status": "awaiting visual approval",
       "preview": "https://p.superdesign.dev/draft/bf61d3ec-2014-44b2-9b5d-ad1849c694fe",
       "version": 6,
-      "twelveUi": "design missing_scope; conversion planner needs reconciliation; no completed output"
+      "twelveUi": "design missing_scope; authorization expired; recorded conversion/resume planner requires reconciliation; no completed output"
     },
-    "guards": "Human approval, sensitive review, active tasks, delivered/unknown receipts, quotas, factual/originality checks and emergency memory admission remain protected."
+    "guards": "Human approval, sensitive review, active tasks, delivered/unknown receipts, quotas, factual/originality checks and emergency memory admission remain protected.",
+    "sourceCommit": "cbe0bc4",
+    "ci": {
+      "run": 43680484576,
+      "status": "test/deploy success",
+      "url": "https://github.com/proffesergio/echolink/actions/runs/43680484576",
+      "vercel": "2mE1ckQQ5ApQ9F8VJpSDLuci71es",
+      "publicHealth": {
+        "status": 200,
+        "queueCareVersion": 1,
+        "publishingEnabled": true
+      }
+    },
+    "observedPlanning": {
+      "at": "2026-11-15T05:20:54Z",
+      "nobleSeek": "Next two news slots supplied; one-minute checks",
+      "fabrything": "Calendar buffer healthy; independent refill checks"
+    }
   }
 }

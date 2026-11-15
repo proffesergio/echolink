@@ -9,7 +9,7 @@ Read this page first; `PROJECT_MEMORY.json` maps files and relationships.
 - Default routine cap20, retention24h, maximum two product recoveries; one recovery per check and normal calendar demand. Human approvals/safety, active work, delivered/unknown attempts and reservations are protected. Insufficient source candidates archive before writing; original hashes remain. Five failed preparations pause only that profile15m. Existing fair turns/single local inference remain.
 - Missing commerce bullets use catalog fallback before validation. News writer ceiling240s/reviewer180s/shared repair budget540s; source/factual/originality/crisis checks and both memory guards remain. Daily throughput is unmeasured;150/day at10-minute gaps cannot exceed144/day.
 - Authenticated per-profile queue-care API supports policy and bounded recovery. Hosted CMS control-panel version6 awaits visual approval;12ui rejected design scope and its conversion planner requires reconciliation. No new frontend panel or visual alignment is claimed. Personal and blog policies remain intact.
-- Checks:290 portable pass,14 disposable SQL checks/all23 migrations,25 final focused pass and root tests pass. No synthetic publication/model QA. Release CI evidence is reported with the Git handoff.
+- Source cbe0bc4 is pushed. Actions43680484576 test/deploy and Vercel2mE1ckQQ5ApQ9F8VJpSDLuci71es succeeded; public health200 reports queueCareVersion1 and publishing enabled. At05:20Z NobleSeek’s next two news slots were supplied and Fabrything’s calendar buffer was healthy. Checks:290 portable,14 disposable SQL/all23 migrations,25 focused and63 root pass; no synthetic publication/model QA.
 
 ## Sibling storefront first-paint correction — November15 (live)
 
