@@ -582,7 +582,7 @@
       "syntheticPublications": 0
     },
     "ui": {
-      "status": "approved, implemented and verified; deployment pending",
+      "status": "approved, implemented, verified and live",
       "preview": "https://p.superdesign.dev/draft/bf61d3ec-2014-44b2-9b5d-ad1849c694fe",
       "version": 6,
       "twelveUi": "Hosted conversion and responsive export succeeded; prior local/auth blockers superseded. Scoped alignment complete with52.7% whole-page overlap, not a60% gate pass.",
@@ -609,7 +609,21 @@
         "nonfixtureOrigins": "blocked",
         "realPublications": 0
       },
-      "runtimeChanges": false
+      "runtimeChanges": false,
+      "sourceCommit": "32edce59e34eab2db5e6ce28b88add9c1ba5a359",
+      "release": {
+        "actionsRun": 43697114436,
+        "tests": "success",
+        "deploy": "success",
+        "vercel": "GPx9KPZ42zFRi5MoNy2h6JWrJ2Yw",
+        "homepageStatus": 200,
+        "healthStatus": 200,
+        "queueCareVersion": 1,
+        "publishingEnabled": true,
+        "deployedAssets": "entry, application JavaScript and panel CSS match verified local build byte for byte",
+        "workerRestart": false,
+        "migration": false
+      }
     },
     "guards": "Human approval, sensitive review, active tasks, delivered/unknown receipts, quotas, factual/originality checks and emergency memory admission remain protected.",
     "sourceCommit": "cbe0bc4",

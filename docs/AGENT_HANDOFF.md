@@ -2,11 +2,12 @@
 
 Read this page first; `PROJECT_MEMORY.json` maps files and relationships.
 
-## Queue care controls — November 15 (approved, verified; release pending)
+## Queue care controls — November 15 (live)
 
 - Approved version6 is implemented above Needs attention. Per-profile status, cleanup limits/toggle, bounded recovery and Archive navigation use the existing tenant-scoped API. Unsaved edits survive row switches and refreshes; paused/offline/older-worker actions are guarded. Backend policies, delivery receipts and running services are unchanged.
 - Hosted 12ui conversion 4d1ed884/export bba13722 succeeded; alignment kit completed with 52.7% whole-page overlap. Applied only selector-verified panel deltas and the exported icon; preserved the existing CMS shell and real controls. Exact files/evidence: docs/QUEUE_CARE_2026-11-15.md.
-- Isolated build plus mocked browser verification at 1440/768/390/320 passed, including mutation/refresh races, errors and profile-scoped actions. The fixture blocks all nonfixture origins; no real post, model call or production setting mutation occurred. Source push/CI remains to be recorded.
+- Isolated build plus mocked browser verification at 1440/768/390/320 passed, including mutation/refresh races, errors and profile-scoped actions. The fixture blocks all nonfixture origins; no real post, model call or production setting mutation occurred.
+- Source 32edce5 is pushed to main. Actions 43697114436 test/deploy and native Vercel GPx9KPZ42zFRi5MoNy2h6JWrJ2Yw succeeded. Live homepage/health return 200, queueCareVersion is 1 and publishing remains enabled. Deployed entry, application JavaScript and panel CSS match the locally verified build byte for byte. No worker restart or database migration occurred; only the isolated preview helper was stopped.
 
 ## Automatic queue care — November15 (runtime active)
 
