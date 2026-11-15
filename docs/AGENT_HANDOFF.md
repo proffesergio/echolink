@@ -1,6 +1,18 @@
-# EchoLink handoff — 2026-11-13
+# EchoLink handoff — 2026-11-15
 
 Read this page first; `PROJECT_MEMORY.json` maps files and relationships.
+
+## Sibling storefront first-paint correction — November15 (live)
+
+- Owner screenshot showed the styled server catalog painting before the approved React homepage. Earlier4825347 fixed only the bare-text frame; its styling checks did not verify alternate-layout visibility. Sourcef79c4ac now gates the catalog in the head and swaps the theme-matched brand/progress state directly to the ready route, with no minimum delay. No-JS/failed/stalled startup retains usable product HTML and a stable fallback; after15s the reload notice prevents late automatic layout jumps.
+- Frontend EzbtHPbSymuXP2bPwUcbQHYbyDyB and API8UoWRa5KbsEcWQc2UgNiEMjt94qV succeeded.12 Node/three React checks, targeted lint, isolated build and six local browser scenarios pass. Live desktop refresh/mobile light/dark repeats show zero alternate-catalog or blank frames. Initial forced-delay live run hit the bounded fallback; separate unthrottled page ready at1.83s on this connection, not a performance guarantee.
+- Exact files/checks/limits: ../fabrythingweb/docs/STOREFRONT_FIRST_PAINT_2026-11-15.md. No existing service restarted; EchoLink runtime, inference, database, delivery and analytics configuration are unchanged. Google account-side alias repair remains separate. Owner files including temp_landing.png remain untracked and preserved.
+
+## Sibling storefront startup — November15 (live)
+
+- Owner requested fixing the homepage CSS flash and Google/Meta tracking errors in ../fabrythingweb. Source4825347 is deployed; native Vercel frontend HYZCjQaqGg9YBD2i25DE8daon9Ah and API G6vPduJY8kswwyk3ZMysTJHqaqsw succeeded. Styled server content now survives until the interactive route commits; failed chunks/no-JS retain real product links. Live1440 refresh/390/320 checks show zero bare or blank frames, no overflow or JS exceptions. Nine Node/two React checks, targeted lint and isolated build pass with existing warnings.
+- Installed the owner-supplied Google-only tag G-T4T8KFW86C; reporting destination remains G-S32TZJZCLV. Direct Meta Pixel442368228898246 is separated from the legacy GTM alternate Pixel. Google's own published tag still requests an old alias returning404/ORB; owner confirmed both destinations are web streams with Read access, so Google-tag Administrator review/repair remains pending. Never claim this provider warning or actual Analytics ingestion verified.
+- Exact files, verification and limitation: ../fabrythingweb/docs/STOREFRONT_STARTUP_TRACKING_2026-11-15.md. No EchoLink runtime, database, worker, inference settings or delivery state changed; existing services stayed running. This EchoLink entry is documentation only.
 
 ## Fabrything Blog — November14 (live)
 

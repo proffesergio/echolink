@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-14",
+  "updated": "2026-11-15",
   "entry": "docs/AGENT_HANDOFF.md",
   "runtime": "platform Node worker + React/Vite; n8n optional",
   "nodes": [
@@ -506,5 +506,26 @@
     "hardDeleted": 0,
     "sourceHistoryRetained": true,
     "lastChecked": "2026-11-14T11:53:20Z"
+  },
+  "fabrythingStartupRelease": {
+    "repository": "../fabrythingweb",
+    "source": "f79c4ac",
+    "status": "live_first_paint_verified",
+    "handoff": "../fabrythingweb/docs/STOREFRONT_FIRST_PAINT_2026-11-15.md",
+    "googleOnlyTag": "G-T4T8KFW86C",
+    "analyticsDestination": "G-S32TZJZCLV",
+    "remaining": "Owner confirmed two read-only Analytics web-stream destinations and authorized removing the unnecessary one. Retain previously confirmed primary G-S32TZJZCLV; provide Google-tag Administrator steps to disconnect extra G-T4T8KFW86C into an uninstalled tag, retaining Analytics data. No Google account edit tool is connected; configuration change is pending owner/admin action. Retest provider404 after repair.",
+    "echolinkRuntime": "unchanged; no service restart or database change",
+    "firstPaint": {
+      "reason": "Owner screenshot exposed styled catalog flash missed by earlier styling-only measurements",
+      "localBrowserScenarios": 6,
+      "liveBrowserScenarios": 3,
+      "normalAlternateFrames": 0,
+      "normalBlankFrames": 0,
+      "timeoutSeconds": 15,
+      "measuredUnthrottledReadyMs": 1831,
+      "measurementLimit": "One connection; not a speed guarantee. Initial forced-delay live run timed out, subsequent three cases passed.",
+      "fallback": "No-JS/failure/timeout only; late scripts do not replace visible fallback"
+    }
   }
 }
