@@ -2,6 +2,15 @@
 
 Read this page first; `PROJECT_MEMORY.json` maps files and relationships.
 
+## Automatic queue care — November15 (runtime active)
+
+- Owner requested bounded attention queues and independent scheduling for NobleSeek/Fabrything. Full scope/checks: docs/QUEUE_CARE_2026-11-15.md. SQL023 is applied to the verified primary after a private backup. Graceful drains activated queueCareVersion1; PostgreSQL, Ollama and ambiguous receipts remain preserved.
+- Archived230 NobleSeek and55 Fabrything routine failures with history. Initial checkpoint: NobleSeek28 attention (20 routine +three human safety +five confirmed website/social corrections); Fabrything21 (20 routine +one uncertain receipt). One real catalog recovery scheduled18:12 Dhaka with zero caption inference calls. Booked delivery continues; these counts are a checkpoint, not fixed dashboard totals.
+- Default routine cap20, retention24h, maximum two product recoveries; one recovery per check and normal calendar demand. Human approvals/safety, active work, delivered/unknown attempts and reservations are protected. Insufficient source candidates archive before writing; original hashes remain. Five failed preparations pause only that profile15m. Existing fair turns/single local inference remain.
+- Missing commerce bullets use catalog fallback before validation. News writer ceiling240s/reviewer180s/shared repair budget540s; source/factual/originality/crisis checks and both memory guards remain. Daily throughput is unmeasured;150/day at10-minute gaps cannot exceed144/day.
+- Authenticated per-profile queue-care API supports policy and bounded recovery. Hosted CMS control-panel version6 awaits visual approval;12ui rejected design scope and its conversion planner requires reconciliation. No new frontend panel or visual alignment is claimed. Personal and blog policies remain intact.
+- Checks:290 portable pass,14 disposable SQL checks/all23 migrations,25 final focused pass and root tests pass. No synthetic publication/model QA. Release CI evidence is reported with the Git handoff.
+
 ## Sibling storefront first-paint correction — November15 (live)
 
 - Owner screenshot showed the styled server catalog painting before the approved React homepage. Earlier4825347 fixed only the bare-text frame; its styling checks did not verify alternate-layout visibility. Sourcef79c4ac now gates the catalog in the head and swaps the theme-matched brand/progress state directly to the ready route, with no minimum delay. No-JS/failed/stalled startup retains usable product HTML and a stable fallback; after15s the reload notice prevents late automatic layout jumps.

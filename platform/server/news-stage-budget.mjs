@@ -1,5 +1,5 @@
 import {AppError} from './errors.mjs';
-export const NEWS_STAGE_BUDGETS=Object.freeze({news_article:150000,news_review:180000,total:360000});
+export const NEWS_STAGE_BUDGETS=Object.freeze({news_article:240000,news_review:180000,total:540000});
 export async function boundedNewsStage(run,{deadlineMs,purpose}={}){
  // The HTTP adapter owns cancellation; racing a promise would leave the model
  // consuming memory while the following task starts.

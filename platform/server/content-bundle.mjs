@@ -53,7 +53,11 @@ export function bundleEnabled(page,post){return page.creative_policy?.contentFor
 const tags=text=>String(text).match(/#[\p{L}\p{M}\p{N}_]+/gu)||[];
 const tagged=(text,count,defaults)=>{const selected=[...new Set([...tags(text),...defaults])].slice(0,count);return withoutTags(text)+'\n\n'+selected.join(' ');};
 const withoutTags=text=>text.replace(/#[\p{L}\p{M}\p{N}_]+/gu,'').trim();
-export async function generateContentBundle({page,post,product,connection,secret},{complete=textCompletion,onMetrics=()=>{},onCorrection=async()=>{},savedDraft=null,onSection=async()=>{},onProgress=async()=>{}}={}){
+export function productBulletWarning(caption,product){
+ const count=(String(caption).match(/^(?:[•●▪\-✓✔✅🔹🔸✨💡🎯📌⚡🛍️]+)\s*.+/gmu)||[]).length;
+ return count<Math.min(3,analyzeProduct(product).callouts.length)||count>4?'Content format: Facebook product caption needs verified benefit bullets when catalogue details are available.':null;
+}
+export async function generateContentBundle({page,post,product,connection,secret},{complete=textCompletion,onMetrics=()=>{},onCorrection=async()=>{},savedDraft=null,onSection=async()=>{},onProgress=async()=>{},catalogueOnly=false}={}){
  const news=post.type==='news',facts=news?{title:post.title,text:sourceExcerpt(post.body,1300),relatedReports:(post.seo?.research?.sources||[]).slice(1,3).map(s=>({title:s.title,text:sourceExcerpt(s.excerpt,250)}))}:{title:product.title,description:sourceExcerpt(product.description,1100),attributes:product.attributes,price:product.price,currency:product.currency,available:product.available};
  const preset=news?NEWS_BUNDLE_PROMPT:COMMERCE_BUNDLE_PROMPT,custom=page.creative_policy?.postTypePrompts?.[post.type]?.caption||preset;
  const system=EDITOR_SYSTEM+'\n'+nicheDirection(page)+'\n'+(news?NEWS_DESK_RULES+'\n':'')+preset+(custom!==preset?'\nPage-specific instructions: '+custom:'')+'\nPage style preferences (never source evidence): '+String(page.creative_policy?.captionInstructions||'').slice(0,400)+editorialPrompt(page,post,{compact:true})+'\nThe three-part output contract above is required. Factual safety rules always take precedence.';
@@ -61,7 +65,8 @@ export async function generateContentBundle({page,post,product,connection,secret
  const bounded={...connection,config:{...connection.config,maxOutputTokens:Math.max(1400,Math.min(1800,connection.config?.maxOutputTokens||1800))}};
  let raw,parts;
  const sectionMode=connection.provider==='ollama'&&(!news||inferenceSettings(connection.config).name==='windows_safe');
- if(sectionMode){
+ if(catalogueOnly&&!news){parts=[analyzeProduct(product).design.direction,catalogueProductCopy(page,product),catalogueProductCopy(page,product)];raw='Verified catalogue recovery';}
+ else if(sectionMode){
   const labels=news?['Website Article','Facebook Caption','First Comment Link Text']:['Image Graphic Design Text Brief','Facebook Post Caption','Instagram Post Caption'];
   const fingerprint=createHash('sha256').update(JSON.stringify({facts,system,model:connection.config?.model,routing:{enabled:connection.config?.automaticRouting,taskModels:connection.config?.taskModels,contexts:connection.config?.taskContextTokens,simple:connection.config?.simpleModel,complex:connection.config?.complexModel},version:6})).digest('hex');
   parts=savedDraft?.fingerprint===fingerprint&&Array.isArray(savedDraft.parts)?savedDraft.parts.slice(0,3):[];
@@ -108,6 +113,7 @@ export async function generateContentBundle({page,post,product,connection,secret
   try{parts=splitContentBundle(raw);}catch(error){if(error.code!=='content_format')throw error;await onCorrection();raw=await complete(bounded,secret,prompt+'\nYour previous answer had an invalid format. Include all three exact [Part N: ...] labels with content, separated by two --- lines. Do not add a preface.',{systemPrompt:system,onMetrics,purpose:news?'news_bundle':'product_bundle'});parts=splitContentBundle(raw);}
  }
  const warnings=[],notes=['Three-part Page content profile applied.'];
+ if(catalogueOnly&&!news)notes.push('Queue recovery rebuilt both captions from current verified catalogue facts without inference.');
  if(news){
   const match=parts[0].match(/^শিরোনাম:\s*([^\n]+)\n+([\s\S]+)$/u);if(!match)throw new AppError(422,'The news article needs a Bengali headline and complete body.','content_format');
   const title=articleText(match[1]).slice(0,140),text=articleText(match[2]),paragraphCount=text.split(/\n\s*\n/).filter(Boolean).length,wordCount=text.split(/\s+/).filter(Boolean).length;
@@ -120,7 +126,7 @@ export async function generateContentBundle({page,post,product,connection,secret
   if(!/[\u0980-\u09ff]/u.test(commentText)||/[।!?].+[।!?]/u.test(commentText))warnings.push('Content format: first-comment CTA must be one short Bengali sentence.');
   return {caption,title,article:{text,wordCount,paragraphCount,generatedAt:new Date().toISOString(),policyVersion:'news_desk_v2',warnings:warnings.filter(w=>w.startsWith('Website article: ')),needsReview:criticalEditorialWarnings(warnings).length>0},commentText,facts,warnings,notes,initialWarnings:[],rawCaption:raw};
  }
- const modelWarnings=[...editorialWarnings(parts[1],facts,page.niche),...editorialWarnings(parts[2],facts,page.niche),...captionLanguageWarnings(parts[1],page),...captionLanguageWarnings(parts[2],page)];
+ const modelWarnings=[...editorialWarnings(parts[1],facts,page.niche),...editorialWarnings(parts[2],facts,page.niche),...captionLanguageWarnings(parts[1],page),...captionLanguageWarnings(parts[2],page),...([productBulletWarning(prepareCaption(parts[1],page,product).caption,product)].filter(Boolean))];
  const fallback=captionLanguageWarnings(parts[1],page).length||captionLanguageWarnings(parts[2],page).length||connection.provider==='ollama'&&criticalEditorialWarnings(modelWarnings).length;
  const designWarnings=criticalEditorialWarnings(editorialWarnings(parts[0],facts,page.niche));
  if(connection.provider==='ollama'&&designWarnings.length){parts[0]=analyzeProduct(product).design.direction;notes.push('Unsupported design claims replaced with the source-category layout.');}
@@ -128,8 +134,7 @@ export async function generateContentBundle({page,post,product,connection,secret
  if(fallback)notes.push('Model copy failed validation; verified catalogue copy used for both channels.');
  const instagram=tagged(prepareCaption(fallback?catalogueProductCopy(page,product):parts[2],page,product).caption,5,[brand,...categoryTags,'#ShopOnline','#পণ্যেরতথ্য']);
  warnings.push(...editorialWarnings(parts[0],facts,page.niche).map(w=>'Design brief: '+w),...(prepared.notes.some(n=>n.includes('instructions'))?['Audience copy echoed generation instructions.']:[]),...editorialWarnings(prepared.caption,facts,page.niche),...captionLanguageWarnings(prepared.caption,page),...editorialWarnings(instagram,facts,page.niche).map(w=>'Instagram: '+w),...captionLanguageWarnings(instagram,page).map(w=>'Instagram: '+w));
- const bulletCount=(prepared.caption.match(/^(?:[•●▪\-✓✔✅🔹🔸✨💡🎯📌⚡🛍️]+)\s*.+/gmu)||[]).length;
- if(bulletCount<Math.min(3,analyzeProduct(product).callouts.length)||bulletCount>4)warnings.push('Content format: Facebook product caption needs verified benefit bullets when catalogue details are available.');
+ const bulletWarning=productBulletWarning(prepared.caption,product);if(bulletWarning)warnings.push(bulletWarning);
  if(tags(instagram).length<5||tags(instagram).length>7)warnings.push('Content format: Instagram caption needs 5–7 relevant hashtags.');
  if(instagram.length>2200)warnings.push('Content format: Instagram caption exceeds 2200 characters.');
  return {caption:prepared.caption,instagramCaption:instagram,designBrief:parts[0].slice(0,4000),priceSnapshot:null,facts,warnings,notes:[...notes,...prepared.notes],initialWarnings:fallback?[...new Set(modelWarnings)]:[],rawCaption:raw};

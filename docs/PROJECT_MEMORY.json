@@ -250,6 +250,11 @@
       "id": "website-only-publication",
       "file": "platform/server/website-publication.mjs",
       "role": "Tenant-scoped signed website delivery, quota reservations and conservative receipt reconciliation"
+    },
+    {
+      "id": "queue-care",
+      "file": "platform/server/queue-maintenance.mjs",
+      "role": "Tenant-scoped bounded hold archival, catalog recovery, protected receipt/approval selection and per-profile cooldowns"
     }
   ],
   "edges": [
@@ -527,5 +532,56 @@
       "measurementLimit": "One connection; not a speed guarantee. Initial forced-delay live run timed out, subsequent three cases passed.",
       "fallback": "No-JS/failure/timeout only; late scripts do not replace visible fallback"
     }
+  },
+  "queueCare": {
+    "date": "2026-11-15",
+    "handoff": "docs/QUEUE_CARE_2026-11-15.md",
+    "runtime": "active; queueCareVersion1",
+    "migration": "023-queue-maintenance.sql",
+    "backup": "private custom pg_dump plus candidate records",
+    "policies": {
+      "routineCap": 20,
+      "retentionHours": 24,
+      "recoveryLimit": 2,
+      "failureCooldownMinutes": 15
+    },
+    "initialCheckpoint": {
+      "nobleSeek": {
+        "before": 258,
+        "archived": 230,
+        "attention": 28,
+        "protected": 8
+      },
+      "fabrything": {
+        "before": 77,
+        "archived": 55,
+        "attention": 21,
+        "protected": 1
+      }
+    },
+    "realRecovery": {
+      "scheduledAt": "2026-11-15T12:12:00Z",
+      "captionInferenceCalls": 0,
+      "deliveryNotYetClaimed": true
+    },
+    "newsBudgets": {
+      "writerSeconds": 240,
+      "reviewSeconds": 180,
+      "totalSeconds": 540
+    },
+    "verification": {
+      "portablePassed": 290,
+      "disposableSqlPassed": 14,
+      "focusedPassed": 25,
+      "rootPassed": true,
+      "syntheticPublications": 0
+    },
+    "ui": {
+      "status": "awaiting visual approval",
+      "preview": "https://p.superdesign.dev/draft/bf61d3ec-2014-44b2-9b5d-ad1849c694fe",
+      "version": 6,
+      "twelveUi": "design missing_scope; conversion planner needs reconciliation; no completed output"
+    },
+    "guards": "Human approval, sensitive review, active tasks, delivered/unknown receipts, quotas, factual/originality checks and emergency memory admission remain protected."
   }
 }

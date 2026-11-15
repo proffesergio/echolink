@@ -28,6 +28,8 @@ import {localInferenceGate} from './inference-resources.mjs';
 import {publicURL,remoteJSON} from './net.mjs';
 import {entitlements,requirePageCapacity,requireGenerationCapacity,reservePublication,releasePublication} from './quotas.mjs';
 import {enqueue,row} from './jobs.mjs';
+import {maintainPageQueue,queueSummary} from './queue-maintenance.mjs';
+import {z} from 'zod';
 import {grantPlan,checkout,billingPortal} from './billing.mjs';
 import {nextSlot,wallTimeToInstant} from './scheduling.mjs';
 import {approve,queuePublication} from './planner.mjs';
@@ -83,9 +85,29 @@ export async function api(request,path,body={},identityVerifier){
   if(request.headers.get('origin')!==env().origin)throw new AppError(403,'Submit the contact form from EchoLink.');
   return submitContact(body);
  }
- if(path==='/api/public'&&method==='GET')return transaction(null,async db=>({identity:identityStatus(),local:!env().production,publishingEnabled:env().publishing,contentLifecycleVersion:2,workflowContinuityVersion:1,plans:(await db.query('SELECT * FROM creator.plans WHERE enabled ORDER BY page_limit')).rows,providers,paymentMethods:(await db.query('SELECT id,label,markets,instructions,enabled FROM creator.payment_methods ORDER BY id')).rows}));
+ if(path==='/api/public'&&method==='GET')return transaction(null,async db=>({identity:identityStatus(),local:!env().production,publishingEnabled:env().publishing,contentLifecycleVersion:2,workflowContinuityVersion:1,queueCareVersion:1,plans:(await db.query('SELECT * FROM creator.plans WHERE enabled ORDER BY page_limit')).rows,providers,paymentMethods:(await db.query('SELECT id,label,markets,instructions,enabled FROM creator.payment_methods ORDER BY id')).rows}));
  const actor=await resolveActor(request,identityVerifier),w=actor.workspaceId;
  if(method!=='GET')requireVerified(actor);
+ const queueCare=path.match(/^\/api\/pages\/([a-f0-9-]{36})\/queue-care$/);
+ if(queueCare&&['GET','POST'].includes(method))return transaction(w,async db=>{
+  if(method==='POST')await workspaceLock(db,w);
+  const page=await row(db,'pages',w,queueCare[1]);let rule=(await db.query('SELECT * FROM creator.automation_rules WHERE workspace_id=$1 AND page_id=$2',[w,page.id])).rows[0];
+  if(!rule)throw new AppError(409,'Configure this profile’s content routine first.');
+  let result={};
+  if(method==='POST'){
+   if(body.action==='policy'){
+    const parsed=z.object({enabled:z.boolean(),maxHeld:z.number().int().min(1).max(100),retryLimit:z.number().int().min(0).max(2),retentionHours:z.number().int().min(1).max(168)}).strict().safeParse(body.policy);
+    if(!parsed.success)throw new AppError(400,'Choose automatic cleanup, 1–100 routine holds, 0–2 retries and 1–168 retention hours.');
+    rule=(await db.query('UPDATE creator.automation_rules SET queue_policy=$3,next_run_at=now() WHERE workspace_id=$1 AND id=$2 RETURNING *',[w,rule.id,parsed.data])).rows[0];
+    await audit(db,w,actor,'queue.policy_updated','page',page.id,{policy:parsed.data});result.message='Queue controls saved.';
+   }else if(body.action==='run'){
+    result=await maintainPageQueue(db,w,page,rule,{enqueue,capacity:requireGenerationCapacity,audit,actor});
+    await db.query('UPDATE creator.automation_rules SET next_run_at=now() WHERE workspace_id=$1 AND id=$2',[w,rule.id]);
+    result.message=`Archived ${result.archived} routine holds; queued ${result.retried} checked recovery. Protected reviews and delivery receipts were retained.`;
+   }else throw new AppError(400,'Choose policy or run.');
+  }
+  return {...await queueSummary(db,w,page,rule),result};
+ });
  const catalogue=path.match(/^\/api\/pages\/([a-f0-9-]{36})\/meta-catalogue$/);
  if(catalogue&&['GET','POST'].includes(method))return transaction(w,async db=>{
   const result=await pageCatalogue(db,w,catalogue[1]);let policy=result.page.creative_policy?.metaCatalogue;
@@ -99,7 +121,7 @@ export async function api(request,path,body={},identityVerifier){
  });
  if(path==='/api/state'&&method==='GET'){const requestStarted=performance.now();return transaction(w,async db=>{
   const contentRevision=(await db.query('SELECT revision::text FROM creator.workspace_revisions WHERE workspace_id=$1',[w])).rows[0]?.revision||'0';
-  const data={actor:{id:actor.id,name:actor.name,email:actor.email,role:actor.role,email_verified:actor.email_verified},workspace:actor.workspace,workspaces:actor.workspaces,entitlements:await entitlements(db,w,{allowExpired:true}),providers:connectionTypes.filter(p=>!p.ownerOnly||actor.role==='super_admin'),capabilities:{contentLifecycleVersion:2,workflowContinuityVersion:1,profileWorkflowVersion:1,commerceDesignVersion:8,journalBridgeVersion:2},publishingEnabled:env().publishing,environment:env().production?'production':'development'};
+  const data={actor:{id:actor.id,name:actor.name,email:actor.email,role:actor.role,email_verified:actor.email_verified},workspace:actor.workspace,workspaces:actor.workspaces,entitlements:await entitlements(db,w,{allowExpired:true}),providers:connectionTypes.filter(p=>!p.ownerOnly||actor.role==='super_admin'),capabilities:{contentLifecycleVersion:2,workflowContinuityVersion:1,queueCareVersion:1,profileWorkflowVersion:1,commerceDesignVersion:8,journalBridgeVersion:2},publishingEnabled:env().publishing,environment:env().production?'production':'development'};
   for(const table of ['pages','websites','feeds','products','posts','tasks','campaigns','ad_drafts','payments','automation_rules','social_destinations','social_deliveries'])data[table]=(await db.query(`SELECT ${table==='posts'?postListColumns:table==='products'?productListColumns+",ARRAY(SELECT DISTINCT s.page_id FROM creator.posts s WHERE s.workspace_id=creator.products.workspace_id AND s.product_id=creator.products.id AND (s.status='published' OR s.fb_post_id IS NOT NULL OR s.published_at IS NOT NULL)) AS published_page_ids":table==='tasks'?taskListColumns:'*'} FROM creator.${table} WHERE workspace_id=$1 ${table==='posts'?'AND archived_at IS NULL AND deleted_at IS NULL':''} ORDER BY ${table==='feeds'?'name':table==='products'?'fetched_at':table==='social_destinations'?'verified_at':table==='posts'?'updated_at':'created_at'} DESC${table==='posts'?', id DESC':''} LIMIT 300`,[w])).rows;
   data.catalogHistory=(await db.query("SELECT g.id AS page_id,count(p.id)::int AS fetched,count(p.id) FILTER(WHERE EXISTS(SELECT 1 FROM creator.posts s WHERE s.workspace_id=p.workspace_id AND s.page_id=g.id AND s.product_id=p.id AND (s.status='published' OR s.fb_post_id IS NOT NULL OR s.published_at IS NOT NULL)))::int AS published FROM creator.pages g LEFT JOIN creator.products p ON p.workspace_id=g.workspace_id AND p.website_id=g.website_id WHERE g.workspace_id=$1 AND g.kind='ecommerce' GROUP BY g.id",[w])).rows;
   data.connections=(await db.query(`SELECT ${safeConnections} FROM creator.connections WHERE workspace_id=$1 ORDER BY created_at DESC`,[w])).rows;
