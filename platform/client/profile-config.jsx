@@ -4,7 +4,7 @@ import './profile-config.css';
 const entities={PERSONAL_PROFILE:'Profile',BUSINESS_PAGE:'Business Page',CREATOR_PAGE:'Creator Page'};
 export const entityType=page=>page.entity_type||(page.destination_type==='facebook_profile'?'PERSONAL_PROFILE':page.kind==='creator'?'CREATOR_PAGE':'BUSINESS_PAGE');
 export const destinationLabel=page=>entityType(page||{})==='PERSONAL_PROFILE'?'Profile':'Page';
-export const entityLabel=page=>entities[entityType(page)]||String(page.entity_type).replaceAll('_',' ');
+export const entityLabel=page=>page?.kind==='news'?'News Page':entities[entityType(page)]||String(page.entity_type).replaceAll('_',' ');
 export function EntityBadge({page}){return <span className="entity-badge">{entityLabel(page)}</span>;}
 export function profileConfig(page){return {...(page.profile_config||{})};}
 export function ProfileConfigSettings({form,set}){

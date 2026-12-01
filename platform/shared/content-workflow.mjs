@@ -20,6 +20,7 @@ export function workflowMediaProblem(page,post,kind,{textOnly=false}={}){
 }
 export function workflowPublicationProblem(page,post){
  if(page.destination_type==='website')return post.type!=='blog'||!post.seo?.journal?.reviewedHash?'Generate and review a structured blog article before website publication.':null;
+ if(page.kind==='news'&&post.type!=='news')return 'This is a news Page: only a verified news report can publish here. Move evergreen or promotional content to a separate Page, or change this Page’s kind first.';
  // Unconfigured legacy posts retain their historical approval behavior.
  if(!page.profile_config?.content_workflow)return null;
  const workflow=contentWorkflow(page);

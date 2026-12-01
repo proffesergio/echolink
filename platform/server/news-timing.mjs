@@ -1,7 +1,7 @@
 // Aggregated news uses a short, live queue. Evergreen Pages retain their buffers.
 export const LIVE_NEWS_MAX_AGE_MS=24*3600000;
 export const liveNews=page=>page.kind==='news'&&page.aggregation_enabled===true;
-export const spreadSchedule=(page,requested=true)=>requested&&!liveNews(page)&&page.creative_policy?.scheduleMode!=='interval';
+export const spreadSchedule=(page,requested=true)=>requested&&(page.kind==='news'?page.creative_policy?.scheduleMode==='spread':page.creative_policy?.scheduleMode!=='interval');
 export function sourcePublishedAt(post){
  const sources=post.seo?.research?.sources||[];
  const canonical=sources.find(s=>s.url===post.source_url);
@@ -20,11 +20,18 @@ export function liveNewsRefill(rule,page,reservations,{now=new Date(),periodEnd}
  const date=new Intl.DateTimeFormat('en-CA',{timeZone:page.timezone}).format(now);
  const format=new Intl.DateTimeFormat('en-CA',{timeZone:page.timezone}),dayOf=at=>format.format(new Date(at));
  const delivered=reservations.filter(r=>r.at&&['published','publishing','unknown','scheduled','ready_manual'].includes(r.status));
- const full=delivered.filter(r=>dayOf(r.at)===date).length>=Math.min(rule.daily_target,page.daily_cap);
- // Keep the next two bookings supplied while their publisher waits. Preparation
- // remains one task/model at a time; this is a queue buffer, not parallel inference.
- const horizon=+now+Math.min(120,Math.max(30,3*page.gap_minutes))*60000;
+ const target=Math.max(1,Math.min(Number(rule.daily_target)||page.daily_cap,page.daily_cap));
+ const minute=value=>Number(String(value).slice(0,2))*60+Number(String(value).slice(3));
+ const duration=(minute(page.window_end)-minute(page.window_start)+1440)%1440||1440;
+ const step=Math.max(Number(page.gap_minutes)||1,Math.floor(duration/target));
+ const hours=Math.min(24,Math.max(1,Number(rule.buffer_hours)||2));
+ const ahead=Math.max(2,Math.min(24,Math.ceil(hours*60/step)));
+ const full=delivered.filter(r=>dayOf(r.at)===date).length>=target;
+ // Keep the requested hours of spread slots supplied while their publisher waits.
+ // Preparation remains one task/model at a time; this is a queue buffer, not
+ // parallel inference.
+ const horizon=+now+hours*3600000;
  const upcoming=delivered.filter(r=>r.at&&+new Date(r.at)>+now&&+new Date(r.at)<=horizon).sort((a,b)=>+new Date(a.at)-+new Date(b.at));
- const count=!full&&upcoming.length<2&&(!periodEnd||+new Date(periodEnd)>+now)?1:0;
- return {count,refillUntil:null,nextCheck:new Date(+now+60000),message:full?'News daily capacity is filled. Checking again shortly.':count?'Preparing the next fresh story while booked publishing continues.':'The next two news slots are supplied. Checking again in one minute.'};
+ const count=!full&&upcoming.length<ahead&&(!periodEnd||+new Date(periodEnd)>+now)?1:0;
+ return {count,refillUntil:null,nextCheck:new Date(+now+60000),message:full?'News daily capacity is filled. Checking again shortly.':count?`Preparing the next fresh story; ${upcoming.length} of ${ahead} upcoming slots are booked.`:`${upcoming.length} upcoming news slots are booked. Checking again in one minute.`};
 }

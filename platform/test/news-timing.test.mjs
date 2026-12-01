@@ -12,23 +12,26 @@ const rule={enabled:true,daily_target:70,batch_size:3,buffer_hours:1,refill_minu
 const post=at=>({type:'news',source_url:'https://example.com/canonical',seo:{research:{sources:[{url:'https://example.com/canonical',publishedAt:at}]}}});
 
 test('live news prepares during daytime while paused rules and evergreen generation hours remain enforced',()=>{
- assert(liveNews(page));assert(!spreadSchedule(page,true));assert(generationAvailability(rule,page,[],{now}).allowed);
+ assert(liveNews(page));assert(spreadSchedule(page,true));assert(!spreadSchedule({...page,creative_policy:{scheduleMode:'interval'}},true));assert(generationAvailability(rule,page,[],{now}).allowed);
  assert(!generationAvailability({...rule,enabled:false},page,[],{now,urgent:true}).allowed);
  assert(!generationAvailability(rule,{...page,kind:'ecommerce'},[],{now}).allowed);
 });
-test('news gets the earliest seven-minute slot even under a legacy spread setting and held draft reservations',async()=>{
+test('news follows the spread grid only when explicitly selected; interval mode still gets the earliest seven-minute slot',async()=>{
  const reservations=[{status:'published',at:new Date('2026-11-12T08:00:12Z')},{status:'review',at:new Date('2026-11-12T08:08:00Z')}];
  const db={query:async()=>({rows:reservations})};
  const at=await nextSlot(db,'workspace',page,{from:now,spread:true,target:70});
- assert.equal(at.toISOString(),'2026-11-12T08:08:00.000Z');
+ assert.equal(at.toISOString(),'2026-11-12T08:20:00.000Z');
+ const earliest=await nextSlot(db,'workspace',{...page,creative_policy:{scheduleMode:'interval'}},{from:now,spread:true,target:70});
+ assert.equal(earliest.toISOString(),'2026-11-12T08:08:00.000Z');
  assert.equal(usableBookings(page,reservations).length,1);
  assert.equal(usableBookings({...page,kind:'ecommerce'},reservations).length,2);
 });
-test('a newsroom fills the next two bookings while one prepared story waits to publish',()=>{
+test('a newsroom keeps the requested hours of spread slots booked ahead while one prepared story waits',()=>{
  assert.equal(generationBuffer(rule,page,[],{now}).count,1);
  const pending=[{status:'scheduled',at:new Date(+now+7*60000)}];
  assert.equal(liveNewsRefill(rule,page,pending,{now}).count,1);
- assert.equal(liveNewsRefill(rule,page,[...pending,{status:'scheduled',at:new Date(+now+14*60000)}],{now}).count,0);
+ assert.equal(liveNewsRefill(rule,page,[...pending,{status:'scheduled',at:new Date(+now+14*60000)}],{now}).count,1);
+ assert.equal(liveNewsRefill(rule,page,[...pending,{status:'scheduled',at:new Date(+now+14*60000)},{status:'scheduled',at:new Date(+now+21*60000)}],{now}).count,0);
  assert.equal(liveNewsRefill(rule,page,[{status:'scheduled',at:new Date(+now+24*3600000)},{status:'scheduled',at:new Date(+now+25*3600000)}],{now}).count,1,'distant bookings cannot hide an empty near-term queue');
  assert.equal(liveNewsRefill(rule,page,pending,{now:new Date(+now+8*60000)}).count,1);
  assert.equal(liveNewsRefill(rule,page,[{status:'review',at:new Date(+now+60000)}],{now}).count,1);

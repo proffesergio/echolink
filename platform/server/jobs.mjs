@@ -529,6 +529,7 @@ export async function tickAutomations(){
     for(let batch=0;batch<count;batch++){
     if(page.kind==='blog'&&page.creative_policy?.journal?.enabled){await enqueue(db,rule.workspace_id,'research_journal',{pageId:rule.page_id,input:{pipeline}});queued++;produced++;break;}
     else if(rule.kind==='news')await enqueue(db,rule.workspace_id,'aggregate',{pageId:rule.page_id,input:{pipeline}});
+    else if(page.kind==='news'){await db.query("UPDATE creator.automation_rules SET last_message=$2,next_run_at=now()+interval '15 minutes' WHERE id=$1",[rule.id,'News aggregation is disabled for this Page, so no evergreen drafts were created.']);break;}
     else{
      let product;if(rule.kind==='ecommerce'){const candidates=(await db.query(catalogCandidatesSQL,[rule.workspace_id,rule.website_id,page.id])).rows;const recent=(await db.query(`SELECT p.attributes->>'category' AS category FROM creator.posts s JOIN creator.products p ON p.workspace_id=s.workspace_id AND p.id=s.product_id WHERE s.workspace_id=$1 AND s.page_id=$2 ORDER BY s.created_at DESC LIMIT 5`,[rule.workspace_id,page.id])).rows.map(r=>r.category);product=pickCatalogProduct(candidates,recent);}
      if(rule.kind==='ecommerce'&&!product){if(rule.website_id){await enqueue(db,rule.workspace_id,'import_products',{pageId:page.id,input:{websiteId:rule.website_id,refreshRuleId:rule.id}});queued++;}await db.query('UPDATE creator.automation_rules SET last_message=$2 WHERE id=$1',[rule.id,'Current catalog batch is allocated or published; fetching the next unseen batch.']);break;}

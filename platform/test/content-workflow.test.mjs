@@ -59,6 +59,13 @@ test('current workflow gates approval and publication without stale text image r
  assert(workflowPublicationProblem(page('PHOTO_CAPTION'),post));assert.equal(workflowPublicationProblem(page('PHOTO_CAPTION'),{...post,creative:{assetId:'image'}}),null);
  assert(workflowPublicationProblem(page('VIDEO_REELS'),{...post,type:'reel',creative:{assetId:'image'}}));assert.equal(workflowPublicationProblem(page('VIDEO_REELS'),{...post,type:'reel',creative:{assetId:'video',mime:'video/mp4'}}),null);
 });
+test('a news Page refuses evergreen drafts at approval and publication',()=>{
+ const newsPage={id:'page',kind:'news',destination_type:'facebook_page',website_publishing:true,profile_config:{}};
+ assert.match(workflowPublicationProblem(newsPage,{...post,type:'image'}),/news Page/);
+ assert.equal(workflowPublicationProblem(newsPage,{...post,type:'news'}),null);
+ assert.throws(()=>readyForApproval({...post,type:'image'},newsPage),e=>e.code==='content_workflow');
+ assert.equal(workflowPublicationProblem({...newsPage,kind:'ecommerce'},{...post,type:'product_sale'}),null);
+});
 test('new personal profile defaults photo; migration never rewrites existing profile settings',async()=>{
  const data=preparePageProfile({name:'Other Person',language:'English',kind:'creator',destination_type:'facebook_profile',profile_config:{}},{name:'Other Person'});assert.equal(data.profile_config.content_workflow,'PHOTO_CAPTION');
  const sql=await readFile(new URL('../sql/019-content-workflow.sql',import.meta.url),'utf8');assert.match(sql,/NOT profile_config \? 'content_workflow'/);assert(!/UPDATE creator\.(pages|posts|tasks|publication_deliveries)/u.test(sql));
