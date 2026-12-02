@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 export const reviewedNewsHash=(title,text)=>createHash('sha256').update(title+'\n'+text).digest('hex');
 // Temporary brief-report floor for the local 4B worker; never pad scarce evidence.
 export const NEWS_REPORT_LIMITS=Object.freeze({sourceWords:180,reportWords:150,paragraphs:3,briefSourceWords:260});
-export const CONTEXT_BRIEF_LIMITS=Object.freeze({version:'context-brief-v1',minWords:80,targetMinWords:100,maxWords:500,sourceWords:100,feedWords:120,paragraphs:2,writerTokens:1400,reviewTokens:256,contextTokens:4096});
+export const CONTEXT_BRIEF_LIMITS=Object.freeze({version:'context-brief-v1',sourceWords:100,feedWords:120,paragraphs:2,writerTokens:1400,reviewTokens:256,contextTokens:4096});
 export function briefEvidence(facts){
  let words=0;const selected=new Set();
  for(const fact of facts){if(words>=NEWS_REPORT_LIMITS.briefSourceWords)break;selected.add(fact.id);words+=newsWords(fact.text);}
@@ -18,8 +18,8 @@ export function newsReportProblem(post,page,{social=true}={}){
  const article=post.seo?.article;
  if(article?.generationVersion!=='newsroom-v4')return 'Regenerate this story with the complete evidence-reviewed newsroom before publication.';
  if(article.briefMode===CONTEXT_BRIEF_LIMITS.version){
-  const review=article.briefReview,words=newsWords(article.text);
-  if(article.needsReview||words<CONTEXT_BRIEF_LIMITS.minWords||words>CONTEXT_BRIEF_LIMITS.maxWords||String(article.text||'').split(/\n\s*\n/).filter(Boolean).length<CONTEXT_BRIEF_LIMITS.paragraphs||review?.supported!==true||review.contextComplete!==true||review.conflictsResolved!==true||!Array.isArray(review.issues)||review.issues.length||article.reviewedSections!==1)return 'The brief has not passed its factual and context-completeness review.';
+  const review=article.briefReview;
+  if(article.needsReview||String(article.text||'').split(/\n\s*\n/).filter(Boolean).length<CONTEXT_BRIEF_LIMITS.paragraphs||review?.supported!==true||review.contextComplete!==true||review.conflictsResolved!==true||!Array.isArray(review.issues)||review.issues.length||article.reviewedSections!==1)return 'The brief has not passed its factual and context-completeness review.';
  }else if(article.needsReview||newsWords(article.text)<NEWS_REPORT_LIMITS.reportWords||String(article.text||'').split(/\n\s*\n/).filter(Boolean).length<NEWS_REPORT_LIMITS.paragraphs||!(article.evidenceCoverage>=.9)||!article.reviewedSections)return 'The full report has not passed the newsroom completeness and evidence checks.';
  if(article.reviewedTextHash!==reviewedNewsHash(post.title,article.text))return 'The report changed after its evidence review. Regenerate or recheck it before publication.';
  if(social&&article.socialPending)return 'The website report must be confirmed before preparing Facebook copy and design.';

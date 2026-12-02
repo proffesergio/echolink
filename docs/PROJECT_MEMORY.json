@@ -644,5 +644,13 @@
       "nobleSeek": "Next two news slots supplied; one-minute checks",
       "fabrything": "Calendar buffer healthy; independent refill checks"
     }
+  },
+  "nobleSeekUpdate20261202": {
+    "status": "release verification pending",
+    "handoff": "docs/NOBLESEEK_LIVE_UPDATE_2026-12-02.md",
+    "website": "NobleSeek article detail sidebar now loads latest news, adds a related-news rail and supports a configured 160x600 sidebar placement without placeholders.",
+    "newsroom": "Current context brief no longer has a minimum or maximum article word gate. Latest-first selection, a maximum of two source reads, evidence/context review, attribution, originality, chronology, freshness, tenant isolation and memory protections remain.",
+    "instagram": "Existing delivery flow is ready but Meta Graph API linked-account discovery returned error 10 for the saved NobleSeek Page token. No destination was enabled and no delivery was queued; reauthorize the Page/Instagram access and reconnect through the existing page action.",
+    "verification": "Focused NobleSeek component test and 26 focused EchoLink newsroom/scheduling/Instagram tests pass; both production builds pass."
   }
 }

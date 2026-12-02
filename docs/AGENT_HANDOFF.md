@@ -2,6 +2,12 @@
 
 Read this page first; `PROJECT_MEMORY.json` maps files and relationships.
 
+## NobleSeek update — December 2 (release verification pending)
+
+- Local source now removes the current brief writer's artificial 80–500-word acceptance band. A report may be concise when the evidence supports it; independent whole-report review, evidence/context completeness, attribution, chronology, originality, source freshness, tenant isolation, memory admission and delivery-receipt protections remain mandatory. Automatic research remains latest-first and reads at most two source articles per report.
+- The sibling NobleSeek detail page now fetches real latest news for its sidebar (instead of passing an empty list), adds a compact related-news rail, and adds a configuration-driven 160×600 sidebar placement that stays absent without configured inventory. Focused frontend/newsroom/scheduling/Instagram tests pass; both production builds passed (the storefront package script's POSIX `CI=false` assignment needed a Windows-compatible direct build invocation).
+- Instagram delivery code already supports NobleSeek image sharing only after confirmed Facebook delivery. Read-only discovery of the newly connected professional account currently fails with Meta Graph API error 10, so no Instagram destination was enabled and no delivery was queued. Reauthorize the saved Page connection with the necessary Page and Instagram access, then reconnect through the existing Page Instagram action. See `docs/NOBLESEEK_LIVE_UPDATE_2026-12-02.md`.
+
 ## News database cutover recovery - December 1 (runtime active)
 
 - The owner replaced the fabrythingweb Neon project on November 30 after the previous free quota ran out. The website and Vercel API moved to `ep-bold-unit-bibsqi3j-pooler.c-5.ap-southeast-1.aws.neon.tech`; EchoLink's NobleSeek and Fabrything DB connectors still pointed at the retired `ep-nameless-butterfly-azhs11vm-pooler.c-3.ap-southeast-1.aws.neon.tech`. Articles written after the 05:34Z clone (ids 1403-1438) existed only in the old project, so `verifyNoblePublic` failed closed and news posts piled up in review.
