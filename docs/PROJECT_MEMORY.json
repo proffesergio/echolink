@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-01",
+  "updated": "2026-12-08",
   "entry": "docs/AGENT_HANDOFF.md",
   "runtime": "platform Node worker + React/Vite; n8n optional",
   "nodes": [
@@ -61,12 +61,12 @@
     {
       "id": "inference",
       "file": "platform/server/inference-resources.mjs",
-      "role": "One model/request; full CPU quality profile and emergency guard"
+      "role": "One model/request; per-host profile resolution, full CPU/AMD quality profiles, host-failover classification and emergency guard"
     },
     {
       "id": "host",
       "file": "platform/server/inference-host.mjs",
-      "role": "Owner-only local/LAN host and machine-profile selection"
+      "role": "Owner-only local/LAN primary+fallback host and machine-profile selection"
     },
     {
       "id": "website",
@@ -370,6 +370,7 @@
     "secrets": "ignored env files and .codex; never print or commit",
     "historical": "docs/status.md is historical; do not use as current deployment state",
     "modelRouting": "Gemma3 4B Q4 writing/design; Qwen3 4B independent review/complex structured tasks; free local serialized. DeepSeek official paid cloud API assessed, not called.",
+    "primaryInference": "Primary host is the Ryzen 3600X/RX 5500 XT 8 GB desktop at 192.168.102.174:11434 with profile windows_amd8gb (Vulkan, 7 GB cap, context ceiling8192); fallback is the old worker PC loopback with windows_quality and fallbackModel echotent:qwen3-4b. Only a refused/reset primary connection fails over; a reachable host's model error or generation timeout stays on that host so long runs are never duplicated. Per-host profiles never inherit the primary cap. Runbook docs/INFERENCE_PRIMARY_FAILOVER.md. Desktop side applied 2026-12-08: OLLAMA_HOST=0.0.0.0:11434, one-model policy, listener verified on loopback and LAN, real echotent:qwen3-4b LAN request 6.0s at 100% GPU, 32/32 focused tests pass; scoped firewall rule still needs one UAC approval. Worker/DB/publisher remain on the old PC, so either-PC operation is not enabled.",
     "commerceFlow": "Two resumable writing/design calls; Instagram reuses checked claims; optional ranking uses catalogue order. Invalid local copy becomes checked catalogue copy with failure reasons retained.",
     "catalogRotation": "Fabrything next100 excludes durable fetched IDs; auto import on exhaustion; Page-scoped published/unknown/active posts excluded from reuse; direct externalId refresh before writing/delivery. Published history retained and hidden from active catalogue.",
     "countdown": "Full Page calendar; overdue booking uses queued retry; visible while preparing; polling preserves database-time anchor.",

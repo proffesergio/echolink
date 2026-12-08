@@ -12,8 +12,9 @@ test('safety pre-pass checks the last fifty headlines and routes crisis evidence
  const permitted={...post,seo:{safety:{permitGeneration:true,fingerprint:safetyFingerprint(post)}}};assert.equal(preflightContent(permitted).hold,false);assert.equal(preflightContent({...permitted,body:'Changed evidence'}).hold,true);
  const old=[...Array.from({length:50},(_,i)=>({id:String(i),title:'Unrelated '+i})),{id:'outside',title:post.title}];assert.equal(preflightContent(post,old).duplicateId,null);assert.equal(crisisMatches('Severe flooding affected the area.').length,1);
 });
-test('all nine niche presets provide specific factual direction without changing a Page brand',()=>{
- assert.equal(nichePresets.length,9);for(const p of nichePresets)assert(nicheDirection({creative_policy:{nichePreset:p.id}}).includes(p.rules));assert.equal(nicheDirection({creative_policy:{}}),'');
+test('every niche preset provides specific factual direction without changing a Page brand',()=>{
+ assert.equal(nichePresets.length,14);for(const p of nichePresets)assert(nicheDirection({creative_policy:{nichePreset:p.id}}).includes(p.rules));assert.equal(nicheDirection({creative_policy:{}}),'');
+ const kinds=new Set(nichePresets.map(p=>p.kind));for(const kind of ['news','ecommerce','entertainment','blog','creator','quotes','education'])assert.ok(kinds.has(kind),'missing a preset for '+kind);
 });
 test('approval links require authenticated dashboard access and Telegram offers a review URL rather than approving by GET',async()=>{
  const payload=approvalPayload({name:'Desk',niche:'News'},post);assert.equal(new URL(payload.reviewUrl).searchParams.get('review'),post.id);assert.equal(new URL(payload.reviewUrl).searchParams.get('version'),'3');let sent;

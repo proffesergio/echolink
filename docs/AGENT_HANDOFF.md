@@ -2,6 +2,24 @@
 
 Read this page first; `PROJECT_MEMORY.json` maps files and relationships.
 
+## Primary inference host with fallback — December 2 (source ready, activation pending)
+
+- Added optional primary→fallback inference hosting. The worker can point at the Ryzen desktop (`windows_amd8gb`, Vulkan, 7 GB cap, context ceiling 8192) and keep its own loopback Ollama as fallback (`windows_quality`, `echotent:qwen3-4b`). Worker, database, bridge and publisher stay on the old PC.
+- Failover is limited to a refused/reset primary connection. A reachable host that rejects a model or exceeds its generation budget stays on that host and remains queued, so a long generation is never duplicated on the fallback. Each host resolves its own safety profile; the fallback never inherits the primary's model cap or thread count. Existing factual, crisis, originality, tenant-isolation, single-inference and memory guards are unchanged.
+- `platform/server/inference-host.mjs` validates/orders hosts and probes both; `providers.mjs` runs the ordered host loop; `inference-resources.mjs` adds `windows_amd8gb` and per-host settings; the Owner console exposes fallback origin/profile/model. New tests cover ordering, per-host caps, offline 502 failover and 504 no-failover.
+- Added five niche presets (`news_business`, `blog_explainer`, `creator_brand`, `quotes_original`, `education_lesson`) for 14 total, covering every Page kind; the preset picker now groups dynamically.
+- Checks: 63 root tests, 42 focused inference/security tests and both builds pass. Full platform suite still needs local PostgreSQL on 55432. No worker restart, host switch or synthetic publication has been performed; activation steps and rollback are in `docs/INFERENCE_PRIMARY_FAILOVER.md`.
+- Measured on the Ryzen host (Ollama 0.40.19, Vulkan, RX 5500 XT 8 GB): `qwen3:8b` Q4_K_M loads fully in VRAM at 5.50 GB/4,096 context and 6.11 GB/8,192 context, about 31 tok/s. `echotent:qwen3-8b` is created and identical. The desktop still listens on `127.0.0.1:11434`; it needs `OLLAMA_HOST=0.0.0.0:11434`, a restart and a scoped firewall rule before the worker can reach it. Manual cutover checklist: `docs/PRIMARY_INFERENCE_ACTIVATION_TASKS.md`.
+
+## Desktop inference host applied — December 8 (worker activation still pending)
+
+- Applied on this desktop (`DESKTOP-0C9K3S9`, Ryzen 5 3600X / 15.9 GiB / RX 5500 XT): `OLLAMA_HOST=0.0.0.0:11434` plus one-model policy (`OLLAMA_NUM_PARALLEL=1`, `MAX_LOADED_MODELS=1`, `MAX_QUEUE=4`, `CONTEXT_LENGTH=4096`, `KEEP_ALIVE=30s`, `NO_CLOUD=1`). Ollama restarted; it now listens on all interfaces and `/api/tags` answers on `127.0.0.1` and `192.168.102.174`.
+- Present models: `gemma2:2b`, `gemma3:4b-it-q4_K_M`, `qwen3:4b-instruct-2507-q4_K_M`, `qwen3:8b`, `echotent:qwen3-4b`, `echotent:qwen3-8b`, `echotent:phi3-3.8b`, `phi3:3.8b`, `gemma4:e4b`. Every model the runbook routes is installed.
+- Real bounded LAN test: `echotent:qwen3-4b`, 205 prompt / 3 output tokens, 6.0 s, `ollama ps` showed `100% GPU`, 2.6 GB, 512 context. This was a host check only; no news, website or social publication was submitted.
+- Current DHCP lease is `192.168.102.174` (the earlier runbook used `.191`). The updated runbook uses `.174` and adds `scripts/allow-inference-lan.ps1`, an idempotent elevated firewall helper. The inbound rule still needs one UAC approval; Windows Wi-Fi is on the **Public** profile, so the worker cannot connect until it exists.
+- Focused Desktop-copy checks: 32/32 inference/security tests pass. The branch still needs its code on the worker PC, a graceful worker restart, and the Vercel frontend for the Owner → Inference fallback fields. No worker restart, host switch or production deployment has been performed.
+- Important limit: the persistent worker, database (local PostgreSQL on 55432) and publisher still live on the old PC. With the old PC off, nothing runs even though this desktop is a ready inference host. "Both PCs run the full stack" would require moving the writable database and prepared assets to shared storage plus worker/tunnel route failover; two independent databases must not publish to the same Pages.
+
 ## NobleSeek update — December 2 (release verification pending)
 
 - Local source now removes the current brief writer's artificial 80–500-word acceptance band. A report may be concise when the evidence supports it; independent whole-report review, evidence/context completeness, attribution, chronology, originality, source freshness, tenant isolation, memory admission and delivery-receipt protections remain mandatory. Automatic research remains latest-first and reads at most two source articles per report.

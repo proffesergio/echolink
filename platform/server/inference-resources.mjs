@@ -11,9 +11,30 @@ export const inferenceProfiles={
  windows_safe:{contextTokens:4096,maxOutputTokens:1800,threads:2,batch:64,reserveMB:1536,abortMB:700,maxModelGB:4,timeoutSeconds:1200,gpuLayers:0},
  larger_host:{contextTokens:8192,maxOutputTokens:2048,threads:6,batch:128,reserveMB:4096,abortMB:1024,maxModelGB:24,timeoutSeconds:900,gpuLayers:-1},
  ubuntu_amd8gb:{contextTokens:8192,maxOutputTokens:2048,threads:4,batch:128,reserveMB:3072,abortMB:1024,maxModelGB:7,timeoutSeconds:600,gpuLayers:-1},
+ // Windows host with an 8 GB AMD GPU and ~16 GiB system RAM (Ryzen 3600X
+ // class). Vulkan/ROCm offload is requested with gpuLayers -1; verify the
+ // actual size_vram with `ollama ps` before assigning production tasks.
+ windows_amd8gb:{contextTokens:8192,maxOutputTokens:2048,threads:6,batch:128,reserveMB:1536,abortMB:1024,maxModelGB:7,timeoutSeconds:1800,gpuLayers:-1},
 };
-export function inferenceSettings(config={},environment=process.env){
- const host=environment===process.env?inferenceHost():null;
+// A connection-level failure or timeout has no upstream HTTP status. Only that
+// case is safe to move to the fallback host; a reachable host's model error is
+// retried on the same host so its rejection reasons are not hidden.
+function inferenceHostWait(error){
+ if(error.code==='inference_host_wait')return error;
+ const message=error.upstreamStatus>=500?'The local inference service is reachable but its model request failed (HTTP '+error.upstreamStatus+'). Preparation stays queued for retry; booked publishing continues.':error.status===504?'The local model exceeded its response time budget. Preparation stays queued for retry; booked publishing continues.':'The local inference host is unavailable. Preparation stays queued; booked publishing continues.';
+ const converted=new AppError(503,message,'inference_host_wait');
+ // A refused/reset connection (502) is a dead host and may fail over. A
+ // generation timeout (504) is not moved: the model may still be working and
+ // regenerating on the fallback would double the load for no guaranteed gain.
+ converted.hostUnreachable=!error.upstreamStatus&&error.status!==504;converted.upstreamStatus=error.upstreamStatus;
+ return converted;
+}
+const isHostWait=error=>[502,503,504].includes(error.status)&&error.code!=='inference_resource_wait'&&(!error.upstreamStatus||error.upstreamStatus>=500);
+export function inferenceSettings(config={},environment=process.env,hostOverride=null){
+ // The active host decides the safety profile. A primary/fallback pair can run
+ // different hardware, so the fallback must never inherit the primary's model
+ // size cap or thread budget.
+ const host=hostOverride||(environment===process.env?inferenceHost():null);
  const name=host?.profile||environment.PLATFORM_INFERENCE_PROFILE||'windows_safe',profile=inferenceProfiles[name]||inferenceProfiles.windows_safe;
  const limit=(key,base,min,max)=>Math.max(min,Math.min(max,Number(environment[key])||base));
  const maxContext=limit('PLATFORM_INFERENCE_MAX_CONTEXT',profile.contextTokens,1024,32768),remote=host?.remote??environment.PLATFORM_INFERENCE_REMOTE==='true';
@@ -32,7 +53,7 @@ export function createLocalInferenceGate({memory=freemem,request=remoteJSON,moni
  let tail=Promise.resolve(),active=0,last=null;
  const inspect=async(provider,model,config)=>{
   assertModelUse({config:{...config,model}});
-  const settings=inferenceSettings(config),options={localOrigin:provider.localOrigin||new URL(provider.base).origin,timeout:10000};
+  const settings=inferenceSettings(config,process.env,provider.inferenceHost||null),options={localOrigin:provider.localOrigin||new URL(provider.base).origin,timeout:10000};
   const [tags,ps,info]=await Promise.all([request(provider.base+'/api/tags',options),request(provider.base+'/api/ps',options),request(provider.base+'/api/show',{...options,method:'POST',headers:{'content-type':'application/json'},body:{model}})]);
   if(info.thinking?.values?.length&&info.thinking.values.every(value=>value!==false&&value!=='none'))throw new AppError(400,'This checkpoint requires thinking. Select an explicit Instruct/non-thinking model for caption generation.');
   if(info.capabilities?.length&&!info.capabilities.includes('completion'))throw new AppError(400,'Choose a chat/completion model for captions; this model provides other capabilities.');
@@ -57,7 +78,7 @@ export function createLocalInferenceGate({memory=freemem,request=remoteJSON,moni
    }
   }
  }catch(error){
-  if([502,503,504].includes(error.status)&&error.code!=='inference_resource_wait'&&(!error.upstreamStatus||error.upstreamStatus>=500))throw new AppError(503,error.upstreamStatus>=500?'The local inference service is reachable but its model request failed (HTTP '+error.upstreamStatus+'). Preparation stays queued for retry; booked publishing continues.':error.status===504?'The local model exceeded its response time budget. Preparation stays queued for retry; booked publishing continues.':'The local inference host is unavailable. Preparation stays queued; booked publishing continues.','inference_host_wait');
+  if(isHostWait(error))throw inferenceHostWait(error);
   throw error;
  }};
  return {
@@ -77,8 +98,8 @@ export function createLocalInferenceGate({memory=freemem,request=remoteJSON,moni
     monitor=setInterval(()=>{if(memory()<settings.abortMB*MiB)controller.abort(resourceWait('Generation stopped at the low-memory threshold. It remains queued for a later retry.'));},monitorMs);monitor.unref?.();
     try{return await fn({settings,signal:controller.signal});}finally{active--;}
    }catch(error){
-    if(error.code==='inference_resource_wait')throw error;
-    if([502,503,504].includes(error.status)&&(!error.upstreamStatus||error.upstreamStatus>=500))throw new AppError(503,error.upstreamStatus>=500?'The local inference service is reachable but its model request failed (HTTP '+error.upstreamStatus+'). Preparation stays queued for retry; booked publishing continues.':error.status===504?'The local model exceeded its response time budget. Preparation stays queued for retry; booked publishing continues.':'The local inference host is unavailable. Preparation stays queued; booked publishing continues.','inference_host_wait');
+    if(error.code==='inference_resource_wait'||error.code==='inference_host_wait')throw error;
+    if(isHostWait(error))throw inferenceHostWait(error);
     throw error;
    }finally{clearInterval(monitor);release();}
   },
