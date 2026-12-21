@@ -35,7 +35,11 @@ test('a loaded checkpoint under another alias does not charge its weights twice'
 });
 test('capacity preflight preserves a recoverable wait when the model host is offline',async()=>{
  const gate=createLocalInferenceGate({request:async()=>{throw Object.assign(new Error('offline'),{status:502});}});
- await assert.rejects(()=>gate.check(provider,'fixture',{}),e=>e.code==='inference_host_wait');
+ await assert.rejects(()=>gate.check(provider,'fixture',{}),e=>e.code==='inference_host_wait'&&e.hostUnreachable===true);
+});
+test('a generation timeout is queued on the same host, never failed over as a dead host',async()=>{
+ const gate=createLocalInferenceGate({request:async()=>{throw Object.assign(new Error('timeout'),{status:504});}});
+ await assert.rejects(()=>gate.check(provider,'fixture',{}),e=>e.code==='inference_host_wait'&&e.hostUnreachable===false);
 });
 test('automatic fallback uses only an installed secondary checkpoint that passes admission',async()=>{
  const gate=createLocalInferenceGate({memory:()=>2*GiB,request:async url=>({models:url.endsWith('/api/tags')?[{name:'primary',size:2.5e9},{name:'secondary',size:3.4e9}]:[{name:'secondary'}]})});
@@ -86,7 +90,6 @@ test('operator-selected remote CPU threads are not capped by the smaller worker 
  assert.equal(settings.remote,true);assert.equal(settings.threads,12);
  assert.equal(inferenceSettings({},{PLATFORM_INFERENCE_REMOTE:'true',PLATFORM_INFERENCE_THREADS:'9999'}).threads,128);
 });
-
 test('remote profiles keep a separate local worker emergency guard',()=>{
  const ubuntu=inferenceSettings({},{PLATFORM_INFERENCE_REMOTE:'true',PLATFORM_INFERENCE_PROFILE:'ubuntu_amd8gb'});
  assert.equal(ubuntu.name,'ubuntu_amd8gb');assert.equal(ubuntu.guardProfile,'windows_safe');assert.equal(ubuntu.reserveMB,1536);assert.equal(ubuntu.abortMB,700);
@@ -112,4 +115,12 @@ test('admission accounting and an in-progress host switch defer new inference re
  await assert.rejects(()=>held.run(provider,'fixture',{},async()=>{called=true;}),e=>e.code==='inference_host_wait'&&e.status===503);
  assert.equal(called,false);assert.equal(held.status().active,0);assert.equal(held.status().pending,0);
  switching=false;assert.equal(await held.run(provider,'fixture',{},async()=> 'ready'),'ready');
+});
+test('each failover host uses its own safety profile, never the primary cap',()=>{
+ const primary=inferenceSettings({},{},{profile:'windows_amd8gb',remote:true});
+ assert.equal(primary.maxModelGB,7);assert.equal(primary.gpuLayers,-1);assert.equal(primary.remote,true);assert.equal(primary.reserveMB,1536);
+ const fallback=inferenceSettings({},{},{profile:'windows_quality',remote:false});
+ assert.equal(fallback.maxModelGB,4.5);assert.equal(fallback.gpuLayers,0);assert.equal(fallback.remote,false);assert.equal(fallback.reserveMB,768);
+ assert.equal(memoryAdmission({freeBytes:9*GiB,modelBytes:5.2e9,settings:primary}).ok,true);
+ assert.equal(memoryAdmission({freeBytes:9*GiB,modelBytes:5.2e9,settings:fallback}).ok,false);
 });

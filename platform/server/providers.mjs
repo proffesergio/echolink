@@ -1,7 +1,7 @@
 import {modelRoute,assertModelUse} from './model-routing.mjs';
 export {assertModelUse} from './model-routing.mjs';
 import {notificationTypes} from './notifications.mjs';
-import {inferenceHost} from './inference-host.mjs';
+import {inferenceHost,inferenceHosts} from './inference-host.mjs';
 import {remoteJSON,publicURL,outbound} from './net.mjs';
 import {AppError} from './errors.mjs';
 import {readFile} from 'node:fs/promises';
@@ -28,35 +28,58 @@ export const providers=[
  {id:'together',name:'Together AI',capabilities:['text','image'],defaultURL:'https://api.together.xyz',style:'openai'},
 ];
 export const connectionTypes=[...providers,...notificationTypes,{id:'pexels',name:'Pexels stock photos',capabilities:['stock']},{id:'pixabay',name:'Pixabay stock photos',capabilities:['stock']},{id:'facebook',name:'Facebook Page',capabilities:['publish','insights']},{id:'wordpress',name:'WordPress',capabilities:['website']},{id:'fabrything_blog',name:'Fabrything Journal',capabilities:['website']},{id:'shopify',name:'Shopify Storefront',capabilities:['products']},{id:'woocommerce',name:'WooCommerce',capabilities:['products']},{id:'fabrything_db',name:'Fabrything catalog (owner)',capabilities:['products'],ownerOnly:true},{id:'nobleseek_db',name:'NobleSeek website (owner)',capabilities:['website'],ownerOnly:true},{id:'airtable',name:'Airtable',capabilities:['mirror']},{id:'google_sheets',name:'Google Sheets',capabilities:['mirror']}];
-export function providerConfig(connection){
+export function providerConfig(connection,host=inferenceHost()){
  const p=providers.find(p=>p.id===connection.provider);if(!p)throw new AppError(400,'Select a supported AI tool.');
- const base=p.id==='ollama'?inferenceHost().url:p.local?(process.env[p.local]||p.defaultURL):p.defaultURL;
+ const base=p.id==='ollama'?host.url:p.local?(process.env[p.local]||p.defaultURL):p.defaultURL;
  // Cloud endpoints are fixed by the adapter. Local origins belong to the
  // operator; tenant JSON can never redirect requests into the host network.
- return {...p,base:base.replace(/\/$/,''),localOrigin:p.local?new URL(base).origin:undefined};
+ return {...p,base:base.replace(/\/$/,''),localOrigin:p.local?new URL(base).origin:undefined,...(p.id==='ollama'?{inferenceHost:host}:{})};
 }
 const modelOf=c=>{const m=String(c.config.model||'');if(!/^[a-zA-Z0-9_.:/@-]{1,160}$/.test(m))throw new AppError(400,'Configure a valid model identifier.');return m;};
+const fallbackModelOf=(connection,host,primary)=>String(host?.fallbackModel||connection.config?.fallbackModel||primary);
 export async function checkTextCapacity(connection,{purpose='general'}={}){
  connection=modelRoute(connection,purpose).connection;assertModelUse(connection);
- const provider=providerConfig(connection),model=modelOf(connection);
- if(provider.id==='ollama'&&!ollamaCloudModel(model))await localInferenceGate.check(provider,model,connection.config);
+ const model=modelOf(connection),primary=providerConfig(connection);
+ if(primary.id!=='ollama'||ollamaCloudModel(model))return;
+ const hosts=inferenceHosts();let lastError;
+ for(let index=0;index<hosts.length;index++){
+  const provider=providerConfig(connection,hosts[index]),hostModel=index?fallbackModelOf(connection,hosts[index],model):model;
+  if(!/^[a-zA-Z0-9_.:/@-]{1,160}$/.test(hostModel)||ollamaCloudModel(hostModel)){lastError=new AppError(400,'Configure a valid local fallback model identifier.');continue;}
+  try{await localInferenceGate.check(provider,hostModel,connection.config);return;}
+  catch(error){lastError=error;if(index<hosts.length-1&&error?.code==='inference_host_wait'&&error.hostUnreachable===true)continue;throw error;}
+ }
+ throw lastError;
 }
 export async function textCompletion(connection,secret,prompt,options={}){
  const start=performance.now();let metrics,error;try{return await performTextCompletion(connection,secret,prompt,{...options,onMetrics:m=>{metrics=m;options.onMetrics?.(m);}});}catch(e){error=e;throw e;}finally{operationsTelemetry.inference({model:metrics?.model||connection.config?.model,purpose:options.purpose||'general',metrics,error,ms:performance.now()-start});}
 }
 async function performTextCompletion(connection,secret,prompt,{systemPrompt=EDITOR_SYSTEM,onMetrics=()=>{},purpose='general',responseSchema,deadlineMs}={}){
  const routing=modelRoute(connection,purpose,prompt);connection=routing.connection;assertModelUse(connection);
- const provider=providerConfig(connection),model=modelOf(connection);
- if(provider.id==='ollama'&&!ollamaCloudModel(model))return localInferenceGate.run(provider,model,connection.config,({settings,signal})=>{const selectedModel=settings.selectedModel||model;return inferenceIdle.run(provider,selectedModel,async()=>{
+ const model=modelOf(connection),primary=providerConfig(connection);
+ if(primary.id!=='ollama'||ollamaCloudModel(model)){
+  if(primary.id==='ollama'&&process.env.PLATFORM_OLLAMA_LOCAL_ONLY!=='false')throw new AppError(400,'This worker uses local Ollama models only. Select a downloaded model.');
+  return inferenceIdle.run(primary,model,()=>completeText(connection,secret,prompt,{systemPrompt}));
+ }
+ const hosts=inferenceHosts();let lastError;
+ for(let index=0;index<hosts.length;index++){
+  const provider=providerConfig(connection,hosts[index]),hostModel=index?fallbackModelOf(connection,hosts[index],model):model;
+  if(!/^[a-zA-Z0-9_.:/@-]{1,160}$/.test(hostModel)||ollamaCloudModel(hostModel)){lastError=new AppError(400,'Configure a valid local fallback model identifier.');continue;}
+  try{
+   return await localInferenceGate.run(provider,hostModel,connection.config,({settings,signal})=>{const selectedModel=settings.selectedModel||hostModel;return inferenceIdle.run(provider,selectedModel,async()=>{
   const shortNews=['news_article','news_review','journal_article','journal_review'].includes(purpose)&&Number.isFinite(deadlineMs),request=timeout=>remoteJSON(provider.base+'/api/chat',{method:'POST',headers:{'content-type':'application/json',...(secret.apiKey?{authorization:'Bearer '+secret.apiKey}:{})},localOrigin:provider.localOrigin,timeout,maxBytes:2_000_000,signal,body:{model:selectedModel,stream:false,think:false,...(responseSchema?{format:responseSchema}:{}),keep_alive:'30s',messages:[{role:'system',content:systemPrompt},{role:'user',content:prompt}],options:{temperature:Number(connection.config.temperature??0.6),top_p:0.8,top_k:20,num_ctx:settings.contextTokens,num_predict:settings.maxOutputTokens,num_thread:settings.threads,num_batch:settings.batch,num_gpu:settings.gpuLayers}}});
   const data=shortNews?await boundedNewsStage(request,{purpose,deadlineMs:Math.min(deadlineMs,settings.timeoutSeconds*1000)}):await request(settings.timeoutSeconds*1000);
-  onMetrics({model:selectedModel,requestedModel:model,purpose,complexity:routing.complexity,routedFrom:routing.routedFrom||null,fallbackFrom:settings.fallbackFrom||null,profile:settings.name,threads:settings.threads,contextTokens:settings.contextTokens,thinking:false,inputTokens:data.prompt_eval_count,outputTokens:data.eval_count,seconds:Math.round((data.total_duration||0)/1e8)/10,tokensPerSecond:data.eval_duration?Math.round(data.eval_count/(data.eval_duration/1e9)*10)/10:null});
+  onMetrics({model:selectedModel,requestedModel:model,purpose,complexity:routing.complexity,routedFrom:routing.routedFrom||null,fallbackFrom:settings.fallbackFrom||null,fallbackHost:index>0||undefined,profile:settings.name,threads:settings.threads,contextTokens:settings.contextTokens,thinking:false,inputTokens:data.prompt_eval_count,outputTokens:data.eval_count,seconds:Math.round((data.total_duration||0)/1e8)/10,tokensPerSecond:data.eval_duration?Math.round(data.eval_count/(data.eval_duration/1e9)*10)/10:null});
   if(data.done_reason==='length')throw new AppError(422,'The caption reached the local output limit. Shorten the brief or raise the limit on a larger inference host.');
   if(!data.message?.content?.trim())throw new AppError(422,'The model returned no final caption. Verify its non-thinking template before using it for this Page.');
   return String(data.message?.content||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
- });});
- if(provider.id==='ollama'&&process.env.PLATFORM_OLLAMA_LOCAL_ONLY!=='false')throw new AppError(400,'This worker uses local Ollama models only. Select a downloaded model.');
- return inferenceIdle.run(provider,model,()=>completeText(connection,secret,prompt,{systemPrompt}));
+   });});
+  }catch(error){
+   lastError=error;
+   if(index<hosts.length-1&&error?.code==='inference_host_wait'&&error.hostUnreachable===true)continue;
+   throw error;
+  }
+ }
+ throw lastError;
 }
 async function completeText(connection,secret,prompt,{systemPrompt}){
  const p=providerConfig(connection),model=modelOf(connection),headers={'content-type':'application/json'},options={headers,method:'POST',localOrigin:p.localOrigin,timeout:240000,maxBytes:2_000_000};
