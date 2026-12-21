@@ -68,6 +68,20 @@ export function parseBriefReview(raw){
   return {supported:value.supported===true,contextComplete:value.contextComplete===true,conflictsResolved:value.conflictsResolved===true,issues:[...new Set(issues)]};
  }catch{return {supported:false,contextComplete:false,conflictsResolved:false,issues:['The whole-brief reviewer did not return a valid check.']};}
 }
+// Deterministic salvage for the commonest hold: the writer invents or
+// mis-copies a quantity ("Check numbers absent from the supplied facts").
+// The model repair rewrite kept reintroducing them, so drop the offending
+// sentences outright and let quality + independent review re-verify the
+// remainder. Never used when too little supported prose would remain.
+const latinDigitsOf=s=>String(s||'').replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));
+export function scrubUnsupportedNumberSentences(text,dossier){
+ const allowed=new Set(sourceNumbers(dossier.canonicalTitle+' '+dossier.evidence.map(f=>f.text).join(' ')));
+ const offenders=sourceNumbers(text).filter(n=>!allowed.has(n));
+ if(!offenders.length)return text;
+ const kept=newsSentences(text).filter(s=>{const norms=' '+latinDigitsOf(s)+' ';return offenders.every(n=>!new RegExp('(^|[^0-9])'+n.replace(/\./g,'\\.')+'([^0-9]|$)').test(norms));});
+ const joined=kept.join(' ');
+ return newsWords(joined)>=40?joined:text;
+}
 export function briefQuality(text,dossier,page){
  const {canonicalTitle:title,evidence,conflicts,sources}=dossier,checkedFacts=dossier.allEvidence||evidence;
  const quality=reportQuality({title,text,facts:checkedFacts,sections:[],page,minWords:0,maxWords:Infinity,minParagraphs:limits.paragraphs,requireCoverage:false});
@@ -126,10 +140,11 @@ export async function generateBriefNewsReport({page,post,connection,secret},{com
    try{
     raw=await withHeartbeat(attempt?'repair':'write',wBudget,()=>complete({...bounded,config:{...bounded.config,maxOutputTokens:limits.writerTokens,temperature:attempt?0.3:0.6}},secret,prompt,{purpose:'news_article',deadlineMs:wBudget,responseSchema:briefWriterSchema(dossier),systemPrompt:writerSystem,onMetrics}));
    }catch(error){
-    // Fast lane: a writer timeout used to kill the whole story. One retry
-    // with a hard-shorter brief (~100 words, 650-token cap) usually fits
-    // the remaining shared budget under CPU/RAM contention.
-    if(error.code!=='news_stage_timeout'||fastlaneUsed)throw error;
+    // Fast lane: a writer timeout (or output-limit ramble) used to kill the
+    // whole story. One retry with a hard-shorter brief (~100 words,
+    // 650-token cap) usually fits the remaining shared budget.
+    const retryable=error.code==='news_stage_timeout'||/output limit/.test(error.message||'');
+    if(!retryable||fastlaneUsed)throw error;
     fastlaneUsed=true;
     const fBudget=stageBudget('news_article');
     raw=await withHeartbeat(attempt?'repair':'write',fBudget,()=>complete({...bounded,config:{...bounded.config,maxOutputTokens:650,temperature:0.3}},secret,prompt+'\nFAST LANE: the previous attempt timed out. Write at most 100 Bengali words from the lead facts only, in two short paragraphs, and stop after the final full stop.',{purpose:'news_article',deadlineMs:fBudget,responseSchema:briefWriterSchema(dossier),systemPrompt:writerSystem,onMetrics}));
@@ -138,6 +153,7 @@ export async function generateBriefNewsReport({page,post,connection,secret},{com
    review=null;
   }
   quality=briefQuality(text,dossier,page);issues.push(...criticalEditorialWarnings(quality.warnings));issues=[...new Set(issues)];
+  if(issues.length){const scrubbed=scrubUnsupportedNumberSentences(text,dossier);if(scrubbed!==text){text=scrubbed;quality=briefQuality(text,dossier,page);issues=criticalEditorialWarnings(quality.warnings);await onProgress(1,1,{report:true,stage:attempt?'repair':'write',checks:issues});}}
   await onSection({fingerprint,pendingBrief:{text,issues,attempt}});
   if(!issues.length){
    if(!review){
