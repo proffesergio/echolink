@@ -1,7 +1,7 @@
 {
-  "updated": "2026-12-01",
+  "updated": "2026-12-21",
   "entry": "docs/AGENT_HANDOFF.md",
-  "runtime": "platform Node worker + React/Vite; n8n optional",
+  "runtime": "platform Node worker + React/Vite; local PostgreSQL primary; Neon worker-route registry; n8n optional",
   "nodes": [
     {
       "id": "frontend",
@@ -11,12 +11,19 @@
     {
       "id": "proxy",
       "file": "deploy/vercel/api/platform.mjs",
-      "role": "Protected API proxy; no persistent jobs on Vercel"
+      "role": "Protected API proxy; no persistent jobs on Vercel",
+      "files": [
+        "deploy/vercel/lib/worker-route.mjs"
+      ]
     },
     {
       "id": "supervisor",
       "file": "scripts/platform-supervisor.mjs",
-      "role": "Worker, bridge, Ollama health, tunnel/route heartbeat"
+      "role": "Worker, bridge, Ollama health, tunnel/route heartbeat",
+      "files": [
+        "scripts/worker-route.mjs",
+        "scripts/start-platform.ps1"
+      ]
     },
     {
       "id": "worker",
@@ -365,8 +372,8 @@
     "commercePrice": "never publish product prices; website updated-price notice in both channel captions; owner Page includePrice=false and 33 eligible pending captions updated Nov11",
     "recovery": "Nov11:16 automated drafts backed up/reset, one saved manual draft retained. First ministry story source-corrected to107 words, independently re-reviewed, updated existing website URL and exact text verified; auto approved/scheduled17:16 Dhaka Nov11. Temporary preparation hold restored; unknown receipts retained; no QA text promoted.",
     "sampling": "brief writer0.6/repair0.3, reviewer0; legacy modes retained; no accuracy claims from temperature or word count",
-    "resources": "windows_quality; CPU4; brief writer/reviewer context4096/output1400 and256; context ceiling8192; output ceiling4096; reserve768MiB; abort512MiB; one inference at a time",
-    "tests": "222 portable and63 root checks plus both builds passed final CI43204576029;30 isolated API/integration checks pass locally. Prior full browser suite passed. News checks cover24h/latest-first, two-booking refill, immediate successor without duplicates, bounded whole-fact scope/HTTP cancellation/shared deadline and stale delivery guards. Tests submit no real model or publication.",
+    "resources": "windows_quality; CPU4; brief writer/reviewer context4096/output1400 and256; context ceiling8192; output ceiling4096; reserve768MiB; abort512MiB; one inference at a time. Remote host switch keeps local worker guardProfile reserve/abort and does not charge remote model bytes to local RAM; saved host remains local127.0.0.1:11434/windows_quality/remote:false.",
+    "tests": "Dec18: platform unit294 pass/4 skipped (298); focused inference24/24; root platform-proxy2/2; platform/root builds passed earlier; final Vercel remote build succeeded. Earlier222 portable+63 root and final CI43204576029;30 isolated API/integration pass. No real model/publication QA.",
     "secrets": "ignored env files and .codex; never print or commit",
     "historical": "docs/status.md is historical; do not use as current deployment state",
     "modelRouting": "Gemma3 4B Q4 writing/design; Qwen3 4B independent review/complex structured tasks; free local serialized. DeepSeek official paid cloud API assessed, not called.",
@@ -377,19 +384,17 @@
     "cms": "User approved modern light canvas/charcoal sidebar/coral UI; real data/search/list-grid/row details, prompt/media/newsroom entries. SuperDesign + 12ui conversions/target alignment; no unsafe bulk low-overlap selector patch.",
     "videoUI": "UI only. Research/brief, scene script/visual prompts, voice/caption plan, timeline and review/export profiles for YouTube/Facebook/Instagram/TikTok. Browser-local drafts keyed by workspace/Page. Render/export/schedule disabled; future open-source tools marked Planned. No new model or video backend.",
     "deployment": {
-      "id": "dpl_7h39PToDJQ1SL9AdqAbUxdiBdqSA",
-      "url": "https://echolink-jihctnadi-omniteam1.vercel.app",
+      "id": "dpl_3j4eNUwetD3CL8SinFmw5ySKkxa2",
+      "url": "https://echolink-83yb3e0r3-omniteam1.vercel.app",
       "productionUrl": "https://echolinkbd.vercel.app",
       "status": "READY",
-      "frontendBundle": "index-UlM-KyLn.js",
-      "operationsBundle": "app-BP7OcCbN.js",
-      "sourceCommit": "8ae216c23afc009b1662839470d681a7889079ec",
-      "githubActions": "43204576029: test + deploy SUCCESS",
-      "alternateGitDeployment": "dpl_262hjidmgFKqfXjtmHoMEW4rTsoC READY",
-      "workerRestart": "Graceful restart applied brief budgets and immediate two-booking successor refill; active deliveries drained, ambiguous receipts preserved.",
-      "liveVerification": "Homepage/entry/app/health200; latest/24h settings label present; anonymous Operations401. All seven runtime services healthy16:55 Dhaka, pool waiters0. Real news published16:39:16,16:47:07,16:54:18; next123-word report booked17:02 with another preparing at16:57. One106-word report writing/review measured122s; not a throughput guarantee.",
-      "privateRepositoryHistory": "Private author check remained blocked after owner connection confirmation; owner explicitly authorized public fallback. Repository PUBLIC; native Git and Actions deployment both now succeed.",
-      "cssBundle": "app-CuldIRN0.css"
+      "entryBundle": "index-CSwOo4EG.js",
+      "appBundle": "app-DABEsulg.js",
+      "baseCommit": "38134d0",
+      "sourceState": "uncommitted local working tree including inference-host, restart and registry fixes; no git commit/push",
+      "previousDeployment": "dpl_5sdfgzjYp3XEMJNRyZQuSjYkJzzA READY",
+      "workerRestart": "Graceful restart fixed stale Dec2 worker discovery via scripts/start-platform.ps1; single supervisor/bridge/worker/cloudflared; all seven services healthy; active work/receipts preserved.",
+      "liveVerification": "Homepage/entry/app/health/public all200; app-DABEsulg.js contains /api/owner/inference/status and local guard UI; anonymous owner inference status401; registry read resolves current tunnel from Neon worker_routes under forced RLS. No synthetic publication/model QA."
     },
     "operations": "Nov12 local backend monitoring active: owner-only API and operator-token loopback route; cached health, HTTP/upstream/DB/pool/queue/process/native-token metrics, redacted bounded counters, private24h aggregates/30s checkpoints. Not whole-PC packet capture, provider billing or remote VRAM. One host; no load balancer or auto failover.",
     "startup": "npm run platform:up preserves healthy worker/bridge, starts prepared selected local PostgreSQL, otherwise uses graceful restart. platform:start/repair aliases now safe. platform:status supports --watch/--json; keep local PC awake.",
@@ -418,7 +423,15 @@
     },
     "profileContentUpgrade": "Nov13 local source completed: canonical editorial status with atomic post/task triggers; complete per-profile counts and snapshot lists; authenticated finite SSE revision events with pulse fallback; isolated entities/languages/typography/domain policies and phase-reactive wave UI. Per-profile TEXT/PHOTO_CAPTION/VIDEO_REELS overrides legacy reels presets; personal defaults PHOTO; existing receipts protected; video captions follow language independently of Bengali narration. Final257 portable tests and build pass; all19 migrations plus lifecycle/named-default/legacy-insert/RLS checks pass in disposable PostgreSQL-WASM. SQL017/018/019 not applied to production; no runtime restart/deployment, real inference or publication QA. Credentialed creator_test API regression remains unrun in this checkout. Isolated mocked browser smoke passed workflow/studio controls, phase waves, profile scoping, typography, optimistic rollback, reduced motion and 390/768/1280 layouts with zero JS errors or API writes.",
     "profileReleaseResume": "Nov13: preserve all existing prompts/languages/workflow choices. SQL018/019 schema only; creation defaults for new profiles. Merge omitted settings before validation; explicit edits honored. Fair least-recently-served profile preparation turns in SQL and Redis wakeups; delivery priority and single inference/memory guard retained. Accessible motion/responsive layout and Profile naming. Owner authorizes main/Vercel release. Existing workflow deploys frontend/proxy only; external tunneled worker needs migrations017-019 and graceful restart; health version markers detect backend activation. No live prompt/config mutation or test publication. Released6bc0071 to main; Actions43302756707 test/deploy SUCCESS; Vercel dpl_FUqzCy1ELSUcxofDNE6iE3Sd5BU9 READY, production asset app-CGLpkk04.js verified and anonymous state401.261 portable pass plus12 disposable fairness checks,63 root, builds and mocked320/390/768/1280 Chrome pass. Worker health still lacks feature markers; remote migration/restart NOT performed, backend activation pending.",
-    "newsDatabaseCutover": "Dec1: fabrythingweb Neon project replaced Nov30 (free-quota limit); website/API now ep-bold-unit c-5, old ep-nameless-butterfly c-3 retired. EchoLink still wrote news there, so ids1403-1438 were invisible and verifyNoblePublic failed closed. Rotated PLATFORM_NOBLESEEK_DB_HOST plus nobleseek_db and fabrything_db secrets, backfilled36 published rows with explicit ids (sequence1438), restored page kind=news/aggregation and archived11 buffer image drafts. Guards: news Pages refuse non-news posts at approval/publication; automation no longer falls back to evergreen when aggregation is off. Public API1409 visible, newest1438. Page renamed NobleSeek News Page (entity BUSINESS_PAGE; news-kind display News Page). Live flow enabled: scheduleMode spread (80/day =>18-minute grid), buffer3h keeps about10 spread slots booked ahead, rule3655 enabled and renamed news pipeline. Backlog63 held review,5 failed,1 draft; no ambiguous receipts; queue maintenance found2 safe holds. Tests63 root+291 platform pass."
+    "newsDatabaseCutover": "Dec1: fabrythingweb Neon project replaced Nov30 (free-quota limit); website/API now ep-bold-unit c-5, old ep-nameless-butterfly c-3 retired. EchoLink still wrote news there, so ids1403-1438 were invisible and verifyNoblePublic failed closed. Rotated PLATFORM_NOBLESEEK_DB_HOST plus nobleseek_db and fabrything_db secrets, backfilled36 published rows with explicit ids (sequence1438), restored page kind=news/aggregation and archived11 buffer image drafts. Guards: news Pages refuse non-news posts at approval/publication; automation no longer falls back to evergreen when aggregation is off. Public API1409 visible, newest1438. Page renamed NobleSeek News Page (entity BUSINESS_PAGE; news-kind display News Page). Live flow enabled: scheduleMode spread (80/day =>18-minute grid), buffer3h keeps about10 spread slots booked ahead, rule3655 enabled and renamed news pipeline. Backlog63 held review,5 failed,1 draft; no ambiguous receipts; queue maintenance found2 safe holds. Tests63 root+291 platform pass.",
+    "inferenceHost": "Dec18: owner can switch local/remote inference host from dashboard while publishing continues. Remote profile controls remote model/context/threads/timeout; local worker keeps separate guardProfile reserve/abort; remote model bytes not charged to local RAM. Switch lock runs before DB/gate checks, blocks on active inferenceSwitchKinds incl test_connection, releases idle old-host models after save. GET /api/owner/inference/status owner-only; PUT requires installed-model test. Saved host local127.0.0.1:11434/windows_quality/remote:false. Focused tests24/24.",
+    "workerRouteRegistry": "Dec18: Vercel workerOrigin was falling back to stale WORKER_ORIGIN because creator.worker_routes uses forced RLS. deploy/vercel/lib/worker-route.mjs now runs SELECT in a transaction after set_config('creator.super_admin','true',true), matching scripts/worker-route.mjs, for pg and Neon paths. Local verification resolved current tunnel shorts-counsel-cooked-lean.trycloudflare.com even with old fallback. Vercel production WORKER_ORIGIN synced to current tunnel via scripts/configure-vercel.mjs; supervisor refreshes Neon route heartbeat every <=60s.",
+    "platformRestart": "Dec18: old supervisor/worker PID discovery failed because WMI CommandLine was empty, causing EADDRINUSE on8790 and stale Dec2 worker. scripts/start-platform.ps1 now finds node listeners on8788/8790 and supervisor via pidfile/parent tree even with empty command lines. npm run platform:restart still drains active work and preserves receipts before replacement. Verified single supervisor/bridge/worker/cloudflared and all seven services healthy.",
+    "newsThroughputFix": "Dec21: gate no longer releaseExcept-unloads sibling pipeline model before every run (was forcing cold reload + ~4.2GiB admission at every writer/reviewer handoff -> 5min memory-wait loops); idle retention 30s->300s. Brief writer drops regex grammar for plain {text} schema (static quality + independent review unchanged). Budgets reviewer240s/total600s. Caption tags stay 3 (validator) with page/beat priority. 294 unit tests pass. Graceful restart applied; services healthy.",
+    "connectorRotationDec21": "fabrythingweb moved to fabrything-prod (ep-mute-river c-5) Dec20; EchoLink nobleseek_db+fabrything_db secrets and PLATFORM_NOBLESEEK_DB_HOST rotated Dec21 (check-newsroom-ready both ok). Blog research_journal had failed every ~30m at catalog check since Dec20 due to dead ep-bold-unit host. Dec1-19 website articles remain only in retired backup DB until its Jan1 quota-reset merge (fabrythingweb runbook).",
+    "personalTextProfile": "Dec21: Hossain Billal profile_config.content_workflow=TEXT and automation rule enabled (was disabled since Nov13). Text-only generation from rule topic niche (tech/AI + Islamic/science). require_review stays true: approval still required before publishing. newsCategories empty by design (evergreen topic routine, not news aggregation). Later same day: workflow changed to PHOTO_CAPTION (photocard from the prepared text, then manual publish via dashboard review; require_review still true).",
+    "newsSingleSourceHeartbeat": "Dec21 follow-up: brief mode is single-source (collectReportEvidence singleSource + prepareBriefEvidence primary-only; publish one story per source sequentially). Writer prompt bounds to <=140 words, cap 850 tokens, one fast-lane retry (<=100 words/650tok) after writer timeout. Heartbeat progress events every 15s during writer/reviewer with elapsed/budget in phase text (65% checkpoint no longer frozen). GPU: GT730 2GiB/2020 driver cannot offload 4B models (weights 2.5-3.3GB, CC too old for Ollama CUDA); gpuLayers 0 correct on this host, remote-host switch is the GPU path. Blog dashboard selection Gadgets>Personal audio; configured topics all LE-Audio relevant, pool-covered rest is by design.",
+    "instagramNobleSeek": "Dec21 discovery retry still Meta error 10. No social_destinations row for NobleSeek (Fabrything IG destination works, 1177 successes). Owner must link professional IG account to NobleSeek FB Page in Meta Business Suite and reauthorize with instagram_basic+instagram_content_publish, then use Page connections Connect Instagram. Code ready unchanged."
   },
   "fabrythingMediaRelease": {
     "date": "2026-11-14",
