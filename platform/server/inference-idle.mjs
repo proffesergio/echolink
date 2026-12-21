@@ -29,5 +29,9 @@ export function createInferenceIdleManager({idleMs=30000,clock=()=>Date.now(),un
   stop(){clearInterval(timer);timer=undefined;},
  };
 }
-const seconds=Number(process.env.PLATFORM_INFERENCE_IDLE_SECONDS||30);
+// 600s default (was 30s): the writer/reviewer pair runs back-to-back on
+// every story, so a short idle window unloaded a model between most stages
+// and repaid the cold-load cost (plus a fresh full-size admission check)
+// constantly. Env override still respected (capped at 600s).
+const seconds=Number(process.env.PLATFORM_INFERENCE_IDLE_SECONDS||600);
 export const inferenceIdle=createInferenceIdleManager({idleMs:Math.max(5,Math.min(600,Number.isFinite(seconds)?seconds:30))*1000});

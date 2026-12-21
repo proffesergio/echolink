@@ -24,7 +24,7 @@ import {AppError,uuid} from './errors.mjs';
 import {validate} from './validation.mjs';
 import {encryptSecret,decryptSecret} from './vault.mjs';
 import {providers,connectionTypes} from './providers.mjs';
-import {localInferenceGate} from './inference-resources.mjs';
+import {localInferenceGate,inferenceSwitchKinds} from './inference-resources.mjs';
 import {publicURL,remoteJSON} from './net.mjs';
 import {entitlements,requirePageCapacity,requireGenerationCapacity,reservePublication,releasePublication} from './quotas.mjs';
 import {enqueue,row} from './jobs.mjs';
@@ -422,12 +422,20 @@ export async function api(request,path,body={},identityVerifier){
 async function ownerAPI(actor,request,path,body){
  if(path==='/api/owner/operations'&&request.method==='GET')return operationsSnapshot();
  if(path==='/api/owner/inference'&&request.method==='GET')return inferenceHost();
+ if(path==='/api/owner/inference/status'&&request.method==='GET'){
+  const preparing=await transaction(null,async db=>(await db.query("SELECT count(*)::int AS n FROM creator.tasks WHERE status='running' AND kind=ANY($1::text[])",[inferenceSwitchKinds])).rows[0].n,{owner:true});
+  return {host:inferenceHost(),status:localInferenceGate.status(),preparing};
+ }
  if(path==='/api/owner/inference/report'&&request.method==='GET'){let report;try{report=JSON.parse(await readFile(new URL('../../.local/verification/model-comparison.json',import.meta.url),'utf8'));}catch{return {results:[]};}return {at:report.at,results:report.results.map(r=>({model:r.model,task:r.task,passed:r.passed,seconds:r.seconds,warnings:r.warnings,tokensPerSecond:r.metrics?.[0]?.tokensPerSecond,requiredMB:r.admission?.requiredMB}))};}
  if(path==='/api/owner/inference/test'&&request.method==='POST')return inspectInferenceHost(body);
  if(path==='/api/owner/inference'&&request.method==='PUT'){
-  const running=await transaction(null,async db=>(await db.query("SELECT count(*)::int AS n FROM creator.tasks WHERE status='running' AND kind IN ('generate','write_article','aggregate','design_page_brand','analyze_references')")).rows[0].n,{owner:true});
-  if(running||localInferenceGate.status().active)throw new AppError(409,'Wait for active content preparation to finish before switching inference hosts.');
-  return saveInferenceHost(body);
+  return saveInferenceHost(body,{beforeSave:async()=>{
+   // The switching flag is set before this check, so newly claimed inference
+   // work retries instead of racing a host write after the query completes.
+   const running=await transaction(null,async db=>(await db.query("SELECT count(*)::int AS n FROM creator.tasks WHERE status='running' AND kind=ANY($1::text[])",[inferenceSwitchKinds])).rows[0].n,{owner:true});
+   const gate=localInferenceGate.status();
+   if(running||gate.active||gate.pending)throw new AppError(409,'Wait for active content preparation to finish before switching inference hosts.');
+  }});
  }
  return transaction(null,async db=>{
   if(path==='/api/owner/databases'&&request.method==='GET')return {profiles:(await db.query('SELECT * FROM creator.database_profiles ORDER BY created_at')).rows.map(safeDatabaseProfile),assignments:(await db.query('SELECT * FROM creator.workspace_database_targets')).rows,traffic:databaseTelemetry(),policy:{activePrimary:'operator-configured DATABASE_URL',automaticFailover:false,dedicatedRouting:false,note:'Client assignments stage dedicated recovery destinations. Live tenant routing requires an isolated import and a verified cutover; no connection is promoted automatically.'}};
