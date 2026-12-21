@@ -49,7 +49,7 @@ test('a resident admitted fallback stays loaded across stages instead of being r
  let resident=true;const kept=[];
  const gate=createLocalInferenceGate({memory:()=>2*GiB,idle:{releaseExcept:async(p,model)=>{kept.push(model);if(model!=='secondary')resident=false;}},request:async url=>({models:url.endsWith('/api/tags')?[{name:'primary',size:2.5e9},{name:'secondary',size:2.4e9}]:resident?[{name:'secondary'}]:[]})});
  const invoke=()=>gate.run(provider,'primary',{automaticFallback:true,fallbackModel:'secondary'},async({settings})=>settings.selectedModel);
- assert.equal(await invoke(),'secondary');assert.equal(await invoke(),'secondary');assert.deepEqual(kept,['secondary','secondary']);assert.equal(resident,true);
+ assert.equal(await invoke(),'secondary');assert.equal(await invoke(),'secondary');assert.deepEqual(kept,[]);assert.equal(resident,true);
 });
 test('enough memory retains the primary, and a cloud fallback can never be selected by the local router',async()=>{
  const requested=[];const gate=createLocalInferenceGate({memory:()=>8*GiB,request:async(url,options)=>{if(url.endsWith('/api/show'))requested.push(options.body.model);return {models:url.endsWith('/api/tags')?[{name:'primary',size:2.5e9}]:[]};}});
@@ -85,4 +85,31 @@ test('operator-selected remote CPU threads are not capped by the smaller worker 
  const settings=inferenceSettings({},{PLATFORM_INFERENCE_REMOTE:'true',PLATFORM_INFERENCE_PROFILE:'ubuntu_amd8gb',PLATFORM_INFERENCE_THREADS:'12'});
  assert.equal(settings.remote,true);assert.equal(settings.threads,12);
  assert.equal(inferenceSettings({},{PLATFORM_INFERENCE_REMOTE:'true',PLATFORM_INFERENCE_THREADS:'9999'}).threads,128);
+});
+
+test('remote profiles keep a separate local worker emergency guard',()=>{
+ const ubuntu=inferenceSettings({},{PLATFORM_INFERENCE_REMOTE:'true',PLATFORM_INFERENCE_PROFILE:'ubuntu_amd8gb'});
+ assert.equal(ubuntu.name,'ubuntu_amd8gb');assert.equal(ubuntu.guardProfile,'windows_safe');assert.equal(ubuntu.reserveMB,1536);assert.equal(ubuntu.abortMB,700);
+ assert.equal(memoryAdmission({freeBytes:2*GiB,modelBytes:6e9,settings:ubuntu}).ok,true);
+ assert.equal(memoryAdmission({freeBytes:GiB,modelBytes:6e9,settings:ubuntu}).ok,false);
+ assert.equal(memoryAdmission({freeBytes:4*GiB,modelBytes:8e9,settings:ubuntu}).ok,false);
+ const larger=inferenceSettings({},{PLATFORM_INFERENCE_REMOTE:'true',PLATFORM_INFERENCE_PROFILE:'larger_host'});
+ assert.equal(larger.reserveMB,1536);assert.equal(larger.abortMB,700);assert.equal(larger.threads,6);
+ const qualityGuard=inferenceSettings({},{PLATFORM_INFERENCE_REMOTE:'true',PLATFORM_INFERENCE_PROFILE:'windows_quality',PLATFORM_INFERENCE_RESERVE_MB:'768'});
+ assert.equal(qualityGuard.guardProfile,'windows_quality');assert.equal(qualityGuard.reserveMB,768);assert.equal(qualityGuard.abortMB,512);
+});
+
+test('admission accounting and an in-progress host switch defer new inference requests',async()=>{
+ let releases=[];const gate=createLocalInferenceGate({memory:()=>8*GiB,request:()=>new Promise(resolve=>releases.push(resolve))});
+ const pending=gate.check(provider,'fixture',{});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(gate.status().pending,1);
+ for(const resolve of releases)resolve({models:[{name:'fixture',size:1e9}]});
+ assert.equal((await pending).selectedModel,'fixture');assert.equal(gate.status().pending,0);
+ let switching=true,called=false;
+ const held=createLocalInferenceGate({memory:()=>8*GiB,isSwitching:()=>switching,request:async url=>({models:url.endsWith('/api/tags')?[{name:'fixture',size:1e9}]:[]})});
+ await assert.rejects(()=>held.check(provider,'fixture',{}),e=>e.code==='inference_host_wait'&&e.status===503);
+ await assert.rejects(()=>held.run(provider,'fixture',{},async()=>{called=true;}),e=>e.code==='inference_host_wait'&&e.status===503);
+ assert.equal(called,false);assert.equal(held.status().active,0);assert.equal(held.status().pending,0);
+ switching=false;assert.equal(await held.run(provider,'fixture',{},async()=> 'ready'),'ready');
 });

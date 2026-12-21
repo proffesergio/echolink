@@ -29,11 +29,13 @@ test('double-escaped paragraph breaks and a repeated source headline are normali
 test('a claim that the ministry was unaware cannot replace the source statement that it noticed the misinformation',()=>{
  const d={canonicalTitle:'মন্ত্রণালয়ের বিজ্ঞপ্তি',evidence:[{id:'F1',source:0,text:'বিষয়টি কৃষি মন্ত্রণালয়ের নজরে এসেছে।'}],sources:[{label:'ইত্তেফাক'}],conflicts:[]};assert(briefQuality('বাতিলের কোনো খবর তাদের নজরে আসেনি।',d,page).warnings.some(w=>w.includes('denial of awareness')));
 });
-test('compact decoding constrains script/numerals without an artificial report word range',()=>{
- const schema=briefWriterSchema(prepareBriefEvidence(post)),pattern=new RegExp(schema.properties.text.pattern,'u'),text=paragraphs.join(' ');
- assert(!schema.properties.text.pattern.includes('\\s'),'llama.cpp rejects shorthand whitespace and silently drops that pattern');
- assert(!/\{\d+,\d+\}/.test(schema.properties.text.pattern),'native decoding must not expand hundreds of optional words');
- assert(pattern.test(text));assert(pattern.test(text+' '+text));assert(!pattern.test(text.replace('নাগরিকদের','না윅রিকদের')));assert(!pattern.test(text.replace('নাগরিকদের','123 নাগরিকদের')));
+test('brief writer uses a plain text schema without an artificial report word range',()=>{
+ const schema=briefWriterSchema(prepareBriefEvidence(post)),text=paragraphs.join(' ');
+ // No regex grammar: constrained decoding over Bengali word patterns was a
+ // major CPU speed cost. Script/numeral safety is enforced afterwards by
+ // briefQuality (language, numbers, originality) and independent review.
+ assert.equal(schema.properties.text.type,'string');assert.equal(schema.properties.text.pattern,undefined);
+ assert.deepEqual(schema.required,['text']);
  const dossier=prepareBriefEvidence(post);
  assert(!briefQuality(Array(6).fill(text).join('\n\n'),dossier,page).warnings.some(w=>w.includes('at most 500')));
  assert(!briefQuality('নাগরিকদের সেবা বাড়াতে পরিকল্পনা নেওয়া হয়েছে।\n\nসংশ্লিষ্ট দপ্তর পরবর্তী নির্দেশনার কথা জানিয়েছে।',dossier,page).warnings.some(w=>w.includes('at least 80')));
@@ -42,7 +44,7 @@ test('compact decoding constrains script/numerals without an artificial report w
 test('automatic brief uses one writer and one whole-report reviewer, then passes the publishing gate',async()=>{
  assert(newsWords(paragraphs.join(' '))>=100&&newsWords(paragraphs.join(' '))<=150);
  const purposes=[];
- const result=await generateNewsReport({page,post,connection},{complete:async(c,_s,p,o)=>{purposes.push(o.purpose);assert.equal(c.config.contextTokens,4096);assert(!p.includes('Rewrite EVERY'));assert.equal(c.config.maxOutputTokens,o.purpose==='news_article'?1400:256);assert(o.deadlineMs>0&&o.deadlineMs<=(o.purpose==='news_article'?240000:180000));return o.purpose==='news_article'?write:accepted;}});
+ const result=await generateNewsReport({page,post,connection},{complete:async(c,_s,p,o)=>{purposes.push(o.purpose);assert.equal(c.config.contextTokens,4096);assert(!p.includes('Rewrite EVERY'));assert.equal(c.config.maxOutputTokens,o.purpose==='news_article'?850:256);assert(o.deadlineMs>0&&o.deadlineMs<=(o.purpose==='news_article'?330000:240000));return o.purpose==='news_article'?write:accepted;}});
  assert(!result.hold,result.message);assert.deepEqual(purposes,['news_article','news_review']);assert.equal(result.article.reviewedSections,1);assert.equal(result.article.briefMode,CONTEXT_BRIEF_LIMITS.version);assert.equal(result.article.paragraphCount,2);assert.equal(result.article.needsReview,false);
  const prepared={...post,title:result.title,seo:{article:result.article}};
  assert.equal(newsReportProblem(prepared,page,{social:false}),null);assert.match(newsReportProblem(prepared,page),/website/);
@@ -61,7 +63,7 @@ test('repair and review share a finite attempt budget instead of each restarting
  const originalNow=Date.now;let elapsed=0,writes=0;const start=originalNow();Date.now=()=>start+elapsed;
  try{
   const result=await generateNewsReport({page,post,connection},{complete:async(_c,_s,_p,options)=>{
-   if(options.purpose==='news_review'){assert.equal(options.deadlineMs,75000);return accepted;}
+   if(options.purpose==='news_review'){assert.equal(options.deadlineMs,240000);return accepted;}
    if(++writes===1){elapsed+=230000;return JSON.stringify({paragraphs:[paragraphs[0].replace('নাগরিকদের','না윅রিকদের'),paragraphs[1]]});}
    elapsed+=235000;return write;
   }});assert(!result.hold,result.message);assert.equal(writes,2);

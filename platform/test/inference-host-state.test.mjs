@@ -10,3 +10,9 @@ test('local Windows quality mode is supported without allowing a tenant-defined 
  assert.equal(validateInferenceHost({url:'http://127.0.0.1:11434',profile:'windows_quality'}).profile,'windows_quality');
  assert.throws(()=>validateInferenceHost({url:'http://127.0.0.1:11434',profile:'unbounded'}),/profile/);
 });
+test('a loopback SSH tunnel can be marked remote while non-loopback origins are always remote',()=>{
+ const tunnel=validateInferenceHost({url:'http://127.0.0.1:11435',profile:'ubuntu_amd8gb',remote:true});
+ assert.equal(tunnel.remote,true);assert.equal(tunnel.url,'http://127.0.0.1:11435');
+ assert.equal(validateInferenceHost({url:'http://192.168.1.50:11434',profile:'larger_host'}).remote,true);
+ if(process.platform==='win32')assert.throws(()=>validateInferenceHost({url:'http://127.0.0.1:11434',profile:'ubuntu_amd8gb'}),/Windows safe mode/);
+});

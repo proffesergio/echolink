@@ -30,7 +30,7 @@ export async function prepareJournalResearch({plan,usedKeys=[],products=[]},{rea
  let topic=(config.topics||[]).find(t=>!used.has(journalTopicKey(t))&&relevantJournalTopic(t.title));
  if(!topic){for(const url of config.feedUrls||[]){trustedJournalURL(url,hosts);const entries=await feed({url});const entry=entries.find(e=>relevantJournalTopic(e.title)&&!used.has(journalTopicKey({key:e.url})));if(entry){topic={key:entry.url,title:entry.title,keyword:entry.title,problem:'Understand this Bluetooth audio development and its compatibility limitations before choosing equipment.',intent:'how_to',sources:[{title:entry.title,url:entry.url},...(config.referenceSources||[]).slice(0,1)]};break;}}}
  if(!topic)return null;
- const sources=[],seen=new Set();for(const source of topic.sources.slice(0,3)){const url=trustedJournalURL(source.url,hosts);if(seen.has(url))continue;seen.add(url);sources.push(await readSource(source,{hosts}));}
+ const sources=[],seen=new Set();for(const source of topic.sources.slice(0,3)){const url=trustedJournalURL(source.url,hosts);if(seen.has(url))continue;seen.add(url);try{sources.push(await readSource(source,{hosts}));}catch{/* One slow/blocked official page must not kill the guide: the >=2 attributable-sources rule below still decides eligibility. */}}
  if(sources.length<2)throw new AppError(422,'Automatic journal guides need at least two attributable source pages.');
  let body=sources.map(s=>'Source: '+s.title+'\n'+journalPassages(s,topic,Math.floor(3200/sources.length))).join('\n\n');
  if(body.split(/\s+/).length<160)throw new AppError(422,'The available evidence is too thin for a complete journal guide.');

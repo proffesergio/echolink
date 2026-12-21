@@ -1,5 +1,9 @@
 import {AppError} from './errors.mjs';
-export const NEWS_STAGE_BUDGETS=Object.freeze({news_article:240000,news_review:180000,total:540000});
+// Reviewer measured 226s on a real brief (Nov 12) against the old 180s
+// cap, so it timed out on calls that would have finished; writer on this
+// 4-thread PC under daytime RAM/CPU contention exceeds 240s even without
+// grammar decoding (observed Dec 21). Budgets stay finite and shared.
+export const NEWS_STAGE_BUDGETS=Object.freeze({news_article:330000,news_review:240000,total:720000});
 export async function boundedNewsStage(run,{deadlineMs,purpose}={}){
  // The HTTP adapter owns cancellation; racing a promise would leave the model
  // consuming memory while the following task starts.
