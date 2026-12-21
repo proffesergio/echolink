@@ -18,7 +18,12 @@ export async function discoverInstagram(page,connection,secret,request=remoteJSO
  const base=graph(connection),headers={authorization:'Bearer '+secret.token};
  const result=await request(base+'/'+page.fb_page_id+'?fields=instagram_business_account{id,username,name}',{headers}),account=result.instagram_business_account;
  if(!account?.id||!account.username)throw new AppError(400,'Meta did not expose a linked professional Instagram account. Link the business/creator account to this Facebook Page in Business Manager and authorize instagram_basic and instagram_content_publish.');
- await request(base+'/'+account.id+'/content_publishing_limit?fields=config,quota_usage',{headers});
+ // Quota info only: a token without instagram_content_publish fails this
+ // call with Meta error 10 even though the linked account resolved fine
+ // above. Blocking discovery on it hid otherwise-valid connections (the
+ // actual publish attempt surfaces the permission error in its delivery
+ // task, with the confirmed Facebook post unaffected).
+ try{await request(base+'/'+account.id+'/content_publishing_limit?fields=config,quota_usage',{headers});}catch{}
  return {id:account.id,username:account.username,name:account.name||account.username};
 }
 export async function queueInstagramDelivery(db,w,page,post){
