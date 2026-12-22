@@ -1,6 +1,7 @@
 import {preserveProfileSettings} from './profile-settings-merge.mjs';
 import {workflowMediaProblem} from '../shared/content-workflow.mjs';
 import {preparePageProfile,effectiveProfilePage,assertPageConnector} from './profile-config.mjs';
+import {isPersonalProfilePage} from './personal-content.mjs';
 import {nichePresets} from './niches.mjs';
 import {contentListQuery} from './content-list.mjs';
 import {ATTENTION_FILTER_SQL as ATTENTION_SQL,APPROVAL_FILTER_SQL} from '../shared/content-status.mjs';
@@ -284,7 +285,21 @@ export async function api(request,path,body={},identityVerifier){
     let queued=0;for(const post of posts){const tasks=(await db.query("SELECT id,kind,status FROM creator.tasks WHERE workspace_id=$1 AND post_id=$2 AND status IN ('queued','running') FOR UPDATE",[w,post.id])).rows;if(tasks.some(t=>t.status==='running'||!['publish','manual_handoff'].includes(t.kind)))continue;await requireGenerationCapacity(db,w);await db.query("UPDATE creator.tasks SET status='canceled',phase='Preparing the updated design',finished_at=now() WHERE workspace_id=$1 AND post_id=$2 AND status='queued'",[w,post.id]);await releasePublication(db,w,post.id);await db.query("UPDATE creator.posts SET status='draft',scheduled_at=NULL,approved_version=NULL WHERE workspace_id=$1 AND id=$2",[w,post.id]);await enqueue(db,w,'creative',{postId:post.id,pageId:id});queued++;}
     return {ok:true,message:queued+' existing posts queued for the updated design. Running and completed deliveries were left alone.'};
    }
-   if(table==='pages'&&action==='run'){
+   if(table==='pages'&&action==='generate-personal'){
+     if(!isPersonalProfilePage(item))throw new AppError(409,'Tech-news generation is available on personal profiles. Use Generate next for this Page’s routine.');
+     if(item.profile_config?.course_series?.enabled){
+      const changed=await db.query('UPDATE creator.automation_rules SET next_run_at=now() WHERE workspace_id=$1 AND page_id=$2 AND enabled RETURNING id',[w,id]);if(!changed.rowCount)throw new AppError(409,'Configure and start this profile’s course routine first.');
+      return {ok:true,message:'Next course lesson requested. The worker will prepare it within one minute; follow Creative studio.'};
+     }
+     const rule=(await db.query('SELECT * FROM creator.automation_rules WHERE workspace_id=$1 AND page_id=$2 ORDER BY created_at DESC LIMIT 1',[w,id])).rows[0];
+     if(!rule)throw new AppError(409,'Configure this profile’s content routine first, then generate a Tech news post.');
+     await requireGenerationCapacity(db,w);
+     if((await db.query("SELECT id FROM creator.tasks WHERE workspace_id=$1 AND page_id=$2 AND kind IN ('discover_personal','generate') AND status IN ('queued','running') LIMIT 1",[w,id])).rowCount)throw new AppError(409,'Generation is already queued or running for this profile. Follow it in Creative studio.');
+     const task=await enqueue(db,w,'discover_personal',{pageId:id,input:{urgent:true,pipeline:{ruleId:rule.id,makeCreative:true,autoPublish:false,manual:true}}});
+     await audit(db,w,actor,'page.personal_discovery_requested','page',id,{taskId:task?.id});
+     return {ok:true,message:'Tech news generation queued from the aggregated newsroom (Tech/IT/AI/Games/Computers). The draft will appear in Content for your review; nothing publishes automatically.',taskId:task?.id||null};
+    }
+    if(table==='pages'&&action==='run'){
     const changed=await db.query('UPDATE creator.automation_rules SET next_run_at=now() WHERE workspace_id=$1 AND page_id=$2 AND enabled RETURNING id',[w,id]);if(!changed.rowCount)throw new AppError(409,'Configure and start this Page’s workflow first.');return {ok:true,message:'Generation check requested. The worker will check this Page within one minute; follow its stages in Creative studio.'};
    }
    if(table==='pages'&&action==='instagram'){

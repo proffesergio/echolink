@@ -51,7 +51,7 @@ export async function publishGate(client,workspaceId,page,post,{now=new Date(),e
  const workflowProblem=workflowPublicationProblem(page,post);if(workflowProblem)throw new AppError(409,workflowProblem,'content_workflow');
  if(page.profile_config?.language_mode){
   const texts=[post.caption,post.seo?.channelCaptions?.instagram,post.seo?.article?.text].filter(Boolean);
-  for(const text of texts){const warnings=captionLanguageWarnings(text,page).filter(w=>w.startsWith('Language policy'));if(warnings.length)throw new AppError(409,warnings.join(' '),'profile_language');}
+  for(const text of texts){const warnings=captionLanguageWarnings(text,page,{post}).filter(w=>w.startsWith('Language policy'));if(warnings.length)throw new AppError(409,warnings.join(' '),'profile_language');}
  }
  const stale=newsFreshnessProblem(page,post,{now});if(stale)throw new AppError(409,stale,'news_stale');
  const newsroomProblem=newsReportProblem(post,page);if(newsroomProblem)throw new AppError(409,newsroomProblem,'newsroom_review');

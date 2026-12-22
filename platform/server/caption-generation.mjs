@@ -4,8 +4,21 @@ import {textCompletion} from './providers.mjs';
 import {editorialWarnings,criticalEditorialWarnings} from './editorial.mjs';
 import {groundedProductCaption,groundedBanglaProductCaption} from './grounded-product-caption.mjs';
 import {hasOperationalCopy} from './public-copy.mjs';
-export function captionLanguageWarnings(caption,page){
+export function captionLanguageWarnings(caption,page,{post=null,contentEngine=null,language=null}={}){
  page=effectiveProfilePage(page);
+ const engine=contentEngine||post?.seo?.contentEngine;
+ if(engine?.version==='personal_v1'){
+  const prose=String(caption||'').replace(/#[\p{L}\p{M}\p{N}_]+/gu,''),warnings=[];
+  if(/<\/?(?:tool_call|tool_response|think|analysis|assistant)\b|\[\/?INST\]|<\|[^>]*\|>/iu.test(prose)||/\\[nrt]/u.test(prose))warnings.push('Language policy found internal model markup or escaped whitespace in the personal draft. Rewrite it before publication.');
+  if(/[\p{Script=Devanagari}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(prose))warnings.push('Language policy found an unrelated script in the personal draft. Correct it before publication.');
+  const bn=(prose.match(/[\u0980-\u09ff]/gu)||[]).length,latin=(prose.match(/[A-Za-z]{2,}/gu)||[]).length;
+  const declared=language||engine.language||(bn>=12&&latin>=3?'both':bn>=12?'bn':'en');
+  if(declared==='en'&&bn>=12)warnings.push('Language policy requires an English personal post without Bengali prose; regenerate as Bangla/Bilingual or correct the language field.');
+  if(declared==='bn'&&bn<12)warnings.push('Language policy requires meaningful Bengali prose in this Bangla personal draft.');
+  if(declared==='both'&&(bn<12||latin<3))warnings.push('Language policy requires meaningful Bengali and English prose in this bilingual personal draft.');
+  if(/[\u0980-\u09ff][A-Za-z]{3,}/u.test(prose)&&declared!=='both')warnings.push('Language policy found a corrupted mixed-script word in the personal draft. Correct it before publication.');
+  return warnings;
+ }
  const profileWarnings=profilePostWarnings(caption,page);if(profileWarnings.length)return profileWarnings;
  const prose=String(caption||'').replace(/#[\p{L}\p{M}\p{N}_]+/gu,'');
  if(/<\/?(?:tool_call|tool_response|think|analysis|assistant)\b|\[\/?INST\]|<\|[^>]*\|>/iu.test(prose))return ['Language policy found an internal model marker in the audience copy. Rewrite it before publication.'];

@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import sharp from 'sharp';
+import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage} from '../server/personal-content.mjs';
+import {captionLanguageWarnings} from '../server/caption-generation.mjs';
+import {stripMarkdownEmphasis,isPlaceholderTitle} from '../server/public-copy.mjs';
+import {renderCreative} from '../server/creative.mjs';
+import {workflowPublicationProblem} from '../shared/content-workflow.mjs';
+
+const valid={
+ mode:'TECH_FIX',grounding_status:'general_tech',post_title:'Fix a slow laptop safely',
+ source_url:null,course_meta:{subject:null,week:null,lesson_number:null,total_planned_lessons:90},
+ image_spec:{aspect_ratio:'1:1',visual_concept:'Dark desk with a laptop and soft blue light, editorial photography',headline_overlay:'Speed up safely',subline_overlay:'Five checks that help',footer_badge:'Hossain Billal • CSE & Tech'},
+ caption:{hook:'Your old laptop is not dead yet.',body_points:['**Back up** files first.','Remove startup apps you do not need.','Check storage and thermal dust.'],takeaway:'Measure before and after: small steady fixes beat risky tweaks.',cta_question:'Which step helped your laptop most?',hashtags:['#LearnToCode','#Productivity','#CSELife']},
+};
+const page={name:'Hossain Billal',language:'Bilingual-Mix',entity_type:'PERSONAL_PROFILE',destination_type:'facebook_profile',profile_config:{content_workflow:'PHOTO_CAPTION',language_mode:'DUAL_BILINGUAL',primary_language:'bn',languages:['bn','en'],domain_preset:'ISLAMIC_SCIENCE_AI',grounding:{references:[],topic_pillars:['AI/Tech']}},creative_policy:{}};
+
+test('sanitizer strips Markdown emphasis but preserves intra-word identifiers',()=>{
+ assert.equal(stripMarkdownEmphasis('the *nafs* and **control** of _habits_'), 'the nafs and control of habits');
+ assert.equal(sanitizeFacebookText('# Heading\n> quoted *word*\n\n\ntext'), 'Heading\nquoted word\n\ntext');
+ assert.equal(stripMarkdownEmphasis('keep content_workflow intact'), 'keep content_workflow intact');
+ assert.equal(isPlaceholderTitle('My content routine'), true);
+ assert.equal(isPlaceholderTitle('Fix a slow laptop safely'), false);
+});
+
+test('hashtags are normalized to clean unique CamelCase tags',()=>{
+ assert.deepEqual(normalizeHashtags(['LearnToCode','learntocode','#CSE_Life ','#2026Goals','#98Tools','#Productivity']),['#LearnToCode','#CSELife','#Productivity']);
+});
+
+test('structured JSON parses through fences and assembly is plain text',()=>{
+ const content=parsePersonalContent('```json\n'+JSON.stringify(valid)+'\n```');
+ assert.equal(content.post_title,'Fix a slow laptop safely');
+ const caption=assembleCaption(content);
+ assert.match(caption,/^Your old laptop is not dead yet\./);
+ assert.doesNotMatch(caption,/[*`]/u);
+ assert.match(caption,/#LearnToCode #Productivity #CSELife/);
+});
+
+test('lint blocks placeholder titles and sales pills outside PROMO',()=>{
+ const blocked=lintPersonalDraft({title:'My content routine',caption:'Hello.\n\nMessage us for details\n\n#A #B #C',mode:'TECH_FIX',groundingStatus:'general_tech'});
+ assert(blocked.errors.some(e=>/placeholder/u.test(e)));
+ assert(blocked.errors.some(e=>/sales pill/u.test(e)));
+ const promo=lintPersonalDraft({title:'Real offer today',caption:'Hello.\n\nMessage us for details\n\n#A #B #C',mode:'PROMO',groundingStatus:'general_tech'});
+ assert(!promo.errors.some(e=>/sales pill/u.test(e)));
+});
+
+test('unverified religious grounding is flagged for human review, never auto-approved',()=>{
+ const lint=lintPersonalDraft({title:'Faith and focus',caption:'A reflective note.\n\n#Faith #Focus #Learning',mode:'QURAN_SCIENCE',groundingStatus:'needs_human_ref'});
+ assert.equal(lint.needsHumanReview,true);
+ assert(lint.warnings.some(w=>/needs_human_ref/u.test(w)));
+ const verse=lintPersonalDraft({title:'A verse about patience',caption:'কোরআন patience শেখায়।\n\n#Faith #Focus #Learning',mode:'COSMOS_MIND',groundingStatus:'general_tech'});
+ assert.equal(verse.needsHumanReview,true);
+});
+
+test('generation repairs invalid JSON once, then saves validated structured content',async()=>{
+ const responses=['not json at all',JSON.stringify(valid)];let calls=0;
+ const result=await generatePersonalContent({page,post:{title:'',body:'Teach laptop care',type:'original',creative:{ratio:'1:1'}},connection:{},secret:{}},{complete:async()=>responses[calls++]});
+ assert.equal(calls,2);
+ assert.equal(result.title,'Fix a slow laptop safely');
+ assert.equal(result.contentEngine.version,'personal_v1');
+ assert.equal(result.creativePatch.cta,'');
+ assert.doesNotMatch(result.caption,/Message us for details/u);
+ await assert.rejects(()=>generatePersonalContent({page,post:{title:'',body:'x',type:'original',creative:{}},connection:{},secret:{}},{complete:async()=>'still not json'}),/valid structured draft/u);
+});
+
+test('lint-blocked drafts are rejected after one repair attempt',async()=>{
+ const bad={...valid,post_title:'My content routine'};
+ let calls=0;
+ await assert.rejects(()=>generatePersonalContent({page,post:{title:'',body:'Teach laptop care',type:'original',creative:{}},connection:{},secret:{}},{complete:async()=>{calls++;return JSON.stringify(bad);}}),/blocked by the lint gate/u);
+ assert.equal(calls,2);
+});
+
+test('course sequencing plans a multi-month series without repeating numbers',()=>{
+ assert.deepEqual(nextCourseLesson({subject:'Math',completedLessons:0}),{subject:'Math',week:1,lesson_number:1,total_planned_lessons:90,complete:false});
+ assert.equal(nextCourseLesson({subject:'Math',completedLessons:3}).week,2);
+ assert.equal(nextCourseLesson({subject:'Math',completedLessons:89}).lesson_number,90);
+ assert.equal(nextCourseLesson({subject:'Math',completedLessons:90}).complete,true);
+ assert.match(courseLevelForLesson(85,90),/applied/u);
+});
+
+test('personal photocard uses the overlay headline, never the placeholder title or a sales pill',async()=>{
+ const background=await sharp({create:{width:600,height:600,channels:3,background:'#10181d'}}).png().toBuffer();
+ const image=await renderCreative({page:{name:'Hossain Billal',brand:{name:'Hossain Billal'}},post:{title:'My content routine',caption:'Your old laptop is not dead yet.',creative:{ratio:'1:1',headline:'Speed up safely'},seo:{contentEngine:{version:'personal_v1',mode:'TECH_FIX',imageSpec:valid.image_spec}}},background});
+ assert.equal(image.width,1080);
+ assert.equal(image.designVersion,'personal-v1');
+ assert(image.visibleText.includes('Speed up safely'));
+ assert(!image.visibleText.some(t=>/My content routine|Message us for details/u.test(t)));
+});
+
+test('newsroom discovery keeps only Tech/IT/AI/Games/Computers relevance',()=>{
+ assert.equal(personalNewsRelevance({title:'New AI chip speeds laptops',body:'',category:'general'}),true);
+ assert.equal(personalNewsRelevance({title:'কৃত্রিম বুদ্ধিমত্তা টুলে দ্রুত কোড লেখা',body:'',category:'general'}),true);
+ assert.equal(personalNewsRelevance({title:'বাংলাদেশে নতুন গেমিং ল্যাপটপ',body:'',category:'technology'}),true);
+ assert.equal(personalNewsRelevance({title:'Cricket team wins the match',body:'A fine innings sealed the chase.',category:'sports'}),false);
+ assert.equal(personalNewsRelevance({title:'Monsoon rain floods the district',body:'Residents moved to shelters.',category:'bangladesh'}),false);
+ const picked=pickPersonalNewsStory([{primary:{title:'Cricket result',category:'sports'}},{primary:{title:'OpenAI releases a faster model',category:'general'}}]);
+ assert.equal(picked.primary.title,'OpenAI releases a faster model');
+ assert.equal(pickPersonalNewsStory([{primary:{title:'Cricket result',category:'sports'}}]),null);
+});
+
+test('personal prompt is restructured around edge tech and news analysis, not faith analogies',()=>{
+ const prompt=personalContentPrompt({page,post:{body:'Write about Allah and AI'},topic:'Write about Allah and AI',sources:[{title:'AI chip news',url:'https://example.com/ai-chip',excerpt:'A faster chip shipped today.'}]});
+ assert.match(prompt,/Edge tech & the AI revolution/u);
+ assert.match(prompt,/Computer tips, tricks/u);
+ assert.match(prompt,/Never add religious framing/u);
+ assert.match(prompt,/QURAN_SCIENCE only when/u);
+ assert.match(prompt,/essential context from that source/u);
+ assert.doesNotMatch(prompt,/Muslim Polymaths/u);
+ const system=personalSystemPrompt(page);
+ assert.match(system,/Tech Specialist/u);
+ assert.doesNotMatch(system,/Combine Islamic learning/u);
+ assert.deepEqual(PERSONAL_TOPIC_PILLARS.length>=5,true);
+});
+
+test('verified discovery content keeps only the supplied source URL',()=>{
+ const content=parsePersonalContent(JSON.stringify({...valid,grounding_status:'verified',source_url:'https://invented.example/story'}),{sources:[{title:'Real',url:'https://example.com/real',primary:true}]});
+ assert.equal(content.source_url,'https://example.com/real');
+});
+
+test('per-post language: coherent English, Bangla or bilingual personal drafts pass approval',()=>{
+ const enPost={seo:{contentEngine:{version:'personal_v1',language:'en'}}};
+ const enCaption='AI now runs on your phone or laptop without internet. Local models make offline work reliable for students and rural users alike.';
+ assert.deepEqual(captionLanguageWarnings(enCaption,page,{post:enPost}),[]);
+ const bnCaption='কম্পিউটারে ধীরগতি হলে প্রথমে স্টার্টআপ অ্যাপ বন্ধ করুন, তারপর স্টোরেজ যাচাই করুন।';
+ assert.deepEqual(captionLanguageWarnings(bnCaption,page,{post:{seo:{contentEngine:{version:'personal_v1',language:'bn'}}}}),[]);
+ const bothCaption='কম্পিউটার ধীর হলে startup apps বন্ধ করুন। This simple step makes boot faster for daily work.';
+ assert.deepEqual(captionLanguageWarnings(bothCaption,page,{post:{seo:{contentEngine:{version:'personal_v1',language:'both'}}}}),[]);
+ const legacyEn=captionLanguageWarnings(enCaption,page,{post:{seo:{contentEngine:{version:'personal_v1'}}}});
+ assert.deepEqual(legacyEn,[]);
+ assert(captionLanguageWarnings(enCaption+' বাংলা একটি বাক্য এখানে যোগ করা হলো।',page,{post:enPost}).some(w=>/English personal post/u.test(w)));
+ // Non-personal dual-bilingual pages keep the strict both-languages rule.
+ assert(captionLanguageWarnings(enCaption,page).some(w=>/meaningful Bengali and English/u.test(w)));
+ assert.equal(inferPersonalLanguage(enCaption),'en');
+ assert.equal(inferPersonalLanguage(bnCaption),'bn');
+ assert.equal(inferPersonalLanguage(bothCaption),'both');
+ const parsed=parsePersonalContent(JSON.stringify(valid));
+ assert.equal(parsed.language,'en');
+ const lint=lintPersonalDraft({title:'Edge AI phones',caption:enCaption,mode:'TECH_FIX',groundingStatus:'general_tech',language:'en',hashtags:['#EdgeAI','#LocalAI','#TinyML']});
+ assert(!lint.warnings.some(w=>/Bengali and English prose/u.test(w)));
+});
+
+test('personal tech-news discovery posts use the NobleSeek news card without a website domain',async()=>{
+ const photo=await sharp({create:{width:800,height:600,channels:3,background:'#33535e'}}).png().toBuffer();
+ const post={title:'AI on Edge Devices Now',caption:'AI now runs on your phone or laptop — no internet needed',type:'image',created_at:new Date().toISOString(),creative:{ratio:'1:1',style:'editorial',sourceImage:'https://example.com/photo.jpg'},seo:{category:'technology',contentEngine:{version:'personal_v1',mode:'TECH_FIX',language:'en',discovery:{sourceTitle:'Edge AI story',category:'technology'}}}};
+ const image=await renderCreative({page:{name:'Hossain Billal',brand:{name:'Hossain Billal'},language:'Bilingual-Mix',timezone:'Asia/Dhaka'},post,sourcePhoto:photo});
+ assert.equal(image.designVersion,'studio-v8');
+ assert(image.visibleText.includes('AI on Edge Devices Now'));
+ assert(image.visibleText.includes('Tech Update'));
+ assert(image.visibleText.includes('Technology'));
+ assert(!image.visibleText.some(t=>/example\.com|nobleseek|fabrything/u.test(t)));
+ assert.equal(image.sourcePhotoUsed,true);
+});
+
+test('text-only fallback drafts may be approved without a photocard asset',()=>{
+ const post={type:'image',caption:'Ready text.',creative:{},seo:{contentEngine:{version:'personal_v1',textOnlyFallback:true}}};
+ assert.equal(workflowPublicationProblem({kind:'creator',destination_type:'facebook_profile',profile_config:{content_workflow:'PHOTO_CAPTION'}},post),null);
+ const blocked={...post,seo:{contentEngine:{version:'personal_v1'}}};
+ assert.match(workflowPublicationProblem({kind:'creator',destination_type:'facebook_profile',profile_config:{content_workflow:'PHOTO_CAPTION'}},blocked),/photo before publishing/u);
+});

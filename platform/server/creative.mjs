@@ -9,6 +9,7 @@ import {outbound} from './net.mjs';
 import {AppError} from './errors.mjs';
 import {renderProductCreative} from './product-design.mjs';
 import {categoryLabel} from './content-policy.mjs';
+import {isPlaceholderTitle,hasSalesPillPhrase} from './public-copy.mjs';
 export const ratios={'1:1':[1080,1080],'4:5':[1080,1350],'9:16':[1080,1920],'16:9':[1280,720]};
 export function rasterImage(bytes){return Buffer.isBuffer(bytes)&&(bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'))||bytes[0]===255&&bytes[1]===216&&bytes[2]===255||bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP'||['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString()));}
 const escape=s=>String(s||'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
@@ -25,6 +26,35 @@ export async function renderCreative({post,page,product,background,sourcePhoto,b
  if(image&&!rasterImage(image)||background&&!rasterImage(background)||brandLogo&&!rasterImage(brandLogo))throw new AppError(400,'Use a PNG, JPEG, WebP or GIF source image.');
  if(product)return applyProfileRendering(await renderProductCreative({post:{...post,creative:{...post.creative,...(page.profile_config?.typography_config?.layout?{style:page.profile_config.typography_config.layout}:{})}},page,product,background,sourcePhoto:image,brandLogo,website,width,height}),page);
  if(news)return applyProfileRendering(await renderNewsCreative({post,page,photo:image,brandLogo,website,width,height}),page);
+ const personal=post.seo?.contentEngine?.version==='personal_v1'?post.seo.contentEngine:null;
+ if(personal?.discovery){
+  const newsPost=isPlaceholderTitle(post.title)?post:{...post,creative:{...post.creative,headline:String(post.title||'').trim()}};
+  return applyProfileRendering(await renderNewsCreative({post:newsPost,page,photo:image,brandLogo,website,width,height}),page);
+ }
+ if(personal){
+  const spec=personal.imageSpec||{};
+  const rawHeadline=String(post.creative.headline||spec.headline_overlay||'').trim();
+  const headline=!isPlaceholderTitle(rawHeadline)?rawHeadline:(!isPlaceholderTitle(post.title)?String(post.title).trim():'');
+  const subline=String(spec.subline_overlay||'').trim(),footer=String(spec.footer_badge||page.brand?.name||page.name||'').trim(),pad=Math.round(width*.07);
+  const layers=[];
+  if(background)layers.push({input:await sharp(background,{limitInputPixels:40000000}).resize(width,height,{fit:'cover'}).png().toBuffer(),left:0,top:0});
+  else layers.push({input:Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="personal" cx="78%" cy="30%" r="90%"><stop stop-color="#274b57"/><stop offset=".55" stop-color="#14252d"/><stop offset="1" stop-color="#0b151b"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#personal)"/><circle cx="${width*.82}" cy="${height*.34}" r="${width*.22}" fill="${accent}" opacity=".16"/></svg>`),left:0,top:0});
+  layers.push({input:Buffer.from(`<svg width="${width}" height="${height}"><defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#000000" stop-opacity=".08"/><stop offset=".55" stop-color="#000000" stop-opacity=".34"/><stop offset="1" stop-color="#000000" stop-opacity=".72"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#shade)"/></svg>`),left:0,top:0});
+  layers.push({input:await typography(page.brand?.name||page.name,{width:width-pad*2,height:36,size:24,color:'#e8eef0',page}),left:pad,top:44});
+  const headY=Math.round(height*.30);
+  layers.push({input:Buffer.from(`<svg width="76" height="8"><rect width="76" height="8" rx="4" fill="${accent}"/></svg>`),left:pad,top:headY-28});
+  if(headline)layers.push({input:await typography(headline,{width:Math.round(width*.84),height:Math.round(height*.30),size:64,color:'#ffffff',weight:'bold',page,role:'headline'}),left:pad,top:headY});
+  if(subline)layers.push({input:await typography(subline,{width:Math.round(width*.78),height:52,size:29,color:'#cfdadd',page}),left:pad,top:headY+Math.round(height*.22)});
+  if(personal.mode==='PROMO'){
+   const pill=String(post.creative.cta||'Message us for details');
+   layers.push({input:Buffer.from(`<svg width="420" height="64"><rect width="100%" height="100%" rx="32" fill="${accent}"/></svg>`),left:pad,top:height-150});
+   layers.push({input:await typography(pill,{width:380,height:40,size:25,color:'#ffffff',page}),left:pad+20,top:height-138});
+  }else if(footer){
+   layers.push({input:await typography(footer,{width:width-pad*2,height:36,size:23,color:'#aebec3',page}),left:pad,top:height-84});
+  }
+  const visibleText=[headline,subline,personal.mode==='PROMO'?String(post.creative.cta||'Message us for details'):footer].filter(Boolean);
+  return applyProfileRendering({bytes:await sharp({create:{width,height,channels:4,background:'#0b151b'}}).composite(layers).jpeg({quality:93,mozjpeg:true}).toBuffer(),width,height,sourcePhotoUsed:false,designVersion:'personal-v1',visibleText},page);
+ }
  const layers=[],pad=Math.round(width*.06),headerY=50;
  const base=`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="studio" cx="75%" cy="36%" r="85%"><stop stop-color="#ffffff"/><stop offset=".62" stop-color="#f1eee5"/><stop offset="1" stop-color="#dce6df"/></radialGradient><linearGradient id="editorial" x2=".7" y2="1"><stop stop-color="#102a30"/><stop offset="1" stop-color="#111a22"/></linearGradient><radialGradient id="shadow"><stop stop-color="#17242a" stop-opacity=".22"/><stop offset="1" stop-color="#17242a" stop-opacity="0"/></radialGradient></defs><rect width="100%" height="100%" fill="${news?'url(#editorial)':'url(#studio)'}"/>${news?`<rect x="${pad}" y="123" width="${width-pad*2}" height="2" fill="#ffffff" opacity=".15"/>`:`<circle cx="${width*.86}" cy="${height*.36}" r="${width*.39}" fill="${accent}" opacity=".065"/><path d="M ${width*.46} ${height*.83} Q ${width*.8} ${height*.61} ${width} ${height*.78} L ${width} ${height} L ${width*.46} ${height} Z" fill="#ffffff" opacity=".3"/>`}</svg>`;
  layers.push({input:Buffer.from(base),left:0,top:0});
@@ -53,14 +83,17 @@ export async function renderCreative({post,page,product,background,sourcePhoto,b
   const bytes=await input.resize(photo.w,photo.h,{fit:news?'cover':'contain',background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();
   layers.push({input:bytes,left:photo.x,top:photo.y});
  }
- const title=post.creative.headline||post.title;
- layers.push({input:await typography(title,{width:headline.w,height:Math.max(80,headline.h),size:news?58:56,color:ink,page,role:'headline'}),left:headline.x,top:headline.y});
+ const rawTitle=String(post.creative.headline||post.title||'').trim();
+ const title=!isPlaceholderTitle(rawTitle)?rawTitle:String(post.caption||'').replace(/#[\p{L}\p{M}\p{N}_]+/gu,'').split('\n')[0].trim().slice(0,64);
+ if(title)layers.push({input:await typography(title,{width:headline.w,height:Math.max(80,headline.h),size:news?58:56,color:ink,page,role:'headline'}),left:headline.x,top:headline.y});
  if(news){const category=await typography(categoryLabel(post.seo?.category||'general',page.language),{width:Math.round(width*.28),height:40,size:24,color:accent,page});const m=await sharp(category).metadata();layers.push({input:category,left:width-pad-m.width,top:52});}
  let domain=page.creative_policy?.websiteLabel||website?.url||'';try{const u=new URL(domain.includes('://')?domain:'https://'+domain);domain=u.hostname.replace(/^www\./,'')+u.pathname.replace(/\/$/,'');}catch{domain='';}
- const cta=(news&&domain)||post.creative.cta||(news?(page.language==='English'?'THE STORY, CLEARLY':'সংবাদ সংক্ষেপ'):page.creative_policy?.goal==='sales'?'Explore & order':'Message us for details');
+ const explicitCta=hasSalesPillPhrase(post.creative.cta)&&post.seo?.contentEngine?.mode!=='PROMO'?'':post.creative.cta;
+ const cta=(news&&domain)||explicitCta||(news?(page.language==='English'?'THE STORY, CLEARLY':'সংবাদ সংক্ষেপ'):page.creative_policy?.goal==='sales'?'Explore & order':null);
  const footerY=height-110,footerWidth=Math.min(width-pad*2,news?width-pad*2:420);
- if(!news)layers.push({input:Buffer.from(`<svg width="${footerWidth}" height="66"><rect width="100%" height="100%" rx="33" fill="#182c31"/></svg>`),left:pad,top:footerY});
- layers.push({input:await typography(cta,{width:footerWidth-40,height:40,size:news?23:25,color:news?muted:'#ffffff',page}),left:pad+(news?0:22),top:footerY+17});
+ if(!news&&cta)layers.push({input:Buffer.from(`<svg width="${footerWidth}" height="66"><rect width="100%" height="100%" rx="33" fill="#182c31"/></svg>`),left:pad,top:footerY});
+ if(cta)layers.push({input:await typography(cta,{width:footerWidth-40,height:40,size:news?23:25,color:news?muted:'#ffffff',page}),left:pad+(news?0:22),top:footerY+17});
+ else if(!news){const footer=String(page.brand?.name||page.name||'').trim();if(footer)layers.push({input:await typography(footer,{width:width-pad*2,height:36,size:23,color:muted,page}),left:pad,top:footerY+18});}
  if(news)layers.push({input:Buffer.from(`<svg width="${width}" height="8"><rect width="${width}" height="8" fill="${accent}"/></svg>`),left:0,top:height-8});
  const output=sharp({create:{width,height,channels:4,background:'#ffffff'}}).composite(layers).jpeg({quality:93,mozjpeg:true});
  if(background&&!news)output.withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"><Iptc4xmpExt:DigitalSourceType>http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia</Iptc4xmpExt:DigitalSourceType></rdf:Description></rdf:RDF></x:xmpmeta>');

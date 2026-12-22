@@ -1,6 +1,6 @@
 import {effectiveProfilePage,profilePrompt} from './profile-config.mjs';
 import {nicheDirection} from './niches.mjs';
-import {cleanPublicCopy,PUBLIC_COPY_RULES} from './public-copy.mjs';
+import {cleanPublicCopy,PUBLIC_COPY_RULES,stripMarkdownEmphasis} from './public-copy.mjs';
 import {editorialPrompt} from './editorial-memory.mjs';
 import {analyzeProduct} from './product-analysis.mjs';
 import {channelDirection} from './channel-captions.mjs';
@@ -43,6 +43,7 @@ export function prepareCaption(raw,page,product){
  caption=caption.replace(/^["“]([\s\S]*?)["”](?=\s*(?:#|$))/u,'$1').trim();
  const cleaned=cleanPublicCopy(caption);caption=cleaned.caption;
  const notes=cleaned.removed.length?['Delivery/automation instructions were removed from audience-facing copy.']:[];
+ const stripped=stripMarkdownEmphasis(caption);if(stripped!==caption){caption=stripped;notes.push('Raw Markdown emphasis was stripped for plain-text Facebook copy.');}
  const editorial=String(page.creative_policy?.captionInstructions||'');
  const instructionSentences=editorial.split(/(?<=[।.!?])\s+|\n+/u).map(s=>s.trim()).filter(s=>s.length>35);
  for(const instruction of instructionSentences){if(caption.includes(instruction)){caption=caption.replaceAll(instruction,'').trim();notes.push('Echoed editorial instructions were removed from the public caption.');}}

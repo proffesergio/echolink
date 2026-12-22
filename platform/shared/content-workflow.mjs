@@ -26,7 +26,7 @@ export function workflowPublicationProblem(page,post){
  const workflow=contentWorkflow(page);
  if(workflow==='VIDEO_REELS'&&post.type!=='reel'||workflow!=='VIDEO_REELS'&&post.type==='reel')return 'The draft type differs from this profile’s workflow. Regenerate and review it.';
  if(workflow==='TEXT'&&(post.creative?.assetId||post.creative?.sourceImage||post.seo?.storyboard))return 'Text workflow contains stale media. Regenerate and review the text draft.';
- if(workflow==='PHOTO_CAPTION'&&!post.creative?.assetId)return 'Prepare and review a photo before publishing this photo + caption draft.';
+ if(workflow==='PHOTO_CAPTION'&&!post.creative?.assetId&&!(post.seo?.contentEngine?.textOnlyFallback&&String(post.caption||'').trim()))return 'Prepare and review a photo before publishing this photo + caption draft.';
  if(workflow==='VIDEO_REELS'&&(!post.creative?.assetId||post.creative?.mime!=='video/mp4'))return 'Render and review the video before publishing this Reel.';
  return null;
 }

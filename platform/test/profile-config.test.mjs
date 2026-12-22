@@ -69,12 +69,12 @@ test('018 migration backfills per existing destination, retains scoped pages and
 });
 
 test('named defaults apply only on creation with absent config; custom profile configs remain intact',()=>{
- for(const [name,mode,preset] of [['Noble Seek','SINGLE_LANGUAGE','GENERAL'],['Fabrything','DUAL_BILINGUAL','GENERAL'],['Hossain Billal','DUAL_BILINGUAL','ISLAMIC_SCIENCE_AI']]){
+ for(const [name,mode,preset] of [['Noble Seek','SINGLE_LANGUAGE','GENERAL'],['Fabrything','DUAL_BILINGUAL','GENERAL'],['Hossain Billal','DUAL_BILINGUAL','GENERAL']]){
   const data=preparePageProfile(page({name,destination_type:'facebook_profile'}),{...base,name,destination_type:'facebook_profile'});assert.equal(data.profile_config.language_mode,mode);assert.equal(data.profile_config.domain_preset,preset);assert.equal(data.entity_type,'PERSONAL_PROFILE');
  }
  assert.deepEqual(namedProfileDefaults('Other Personal Profile'),{});
  assert.deepEqual(preparePageProfile(page({name:'Hossain Billal',profile_config:{domain_preset:'GENERAL'}}),{...base,name:'Hossain Billal',profile_config:{domain_preset:'GENERAL'}}).profile_config,{domain_preset:'GENERAL'});
- assert.deepEqual(namedProfileDefaults('Hossain Billal').grounding.topic_pillars,['AI/Tech','Muslim Polymaths','Digital Ethics']);
+ assert.deepEqual(namedProfileDefaults('Hossain Billal').grounding.topic_pillars,['Edge tech & AI revolution','Using AI efficiently','Computer tips & tricks','Tech/IT/AI/Games/Computers news','Future skills','Personal finance basics']);
 });
 test('explicit language violations and absent grounding are critical warnings',()=>{
  const single={...base,profile_config:{language_mode:'SINGLE_LANGUAGE',primary_language:'bn'}};

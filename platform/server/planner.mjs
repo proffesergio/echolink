@@ -7,7 +7,7 @@ import {nextSlot,publishGate,bookings,slotProblem,usableBookings} from './schedu
 export function readyForApproval(post,page){
  if(page){const problem=workflowPublicationProblem(page,post);if(problem)throw new AppError(409,problem,'content_workflow');}
  if(!post.caption?.trim())throw new AppError(400,'Generate or write the caption before approval.');
- if((!page||contentWorkflow(page)!=='TEXT')&&(post.creative.sourceImage||['image','product_sale','reel'].includes(post.type))&&!post.creative.assetId)throw new AppError(409,'Design and review the image before approval.');
+ if((!page||contentWorkflow(page)!=='TEXT')&&(post.creative.sourceImage||['image','product_sale','reel'].includes(post.type))&&!post.creative.assetId&&!(post.seo?.contentEngine?.textOnlyFallback&&post.caption?.trim()))throw new AppError(409,'Design and review the image before approval.');
 }
 export async function approve(db,w,actor,post,{version,confirmWarnings=false,automatic=false}={}){
  if(version!==undefined&&version!==post.version)throw new AppError(409,'This draft changed. Refresh and review its latest caption and image.','version_changed');

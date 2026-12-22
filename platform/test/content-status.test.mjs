@@ -10,6 +10,11 @@ test('canonical content state preserves transport uncertainty and review holds',
  assert.equal(contentStatus({status:'publishing'}),'SCHEDULED');
  assert.equal(contentStatus({status:'published',last_error:'old error'}),'PUBLISHED');
  assert.equal(contentStatus({status:'approved',seo:{editorialWarnings:['Check source']}}),'NEED_ATTENTION');
+ assert.equal(contentStatus({status:'scheduled',seo:{editorialWarnings:['Check numbers']}}),'SCHEDULED');
+ assert.equal(contentStatus({status:'scheduled',last_error:'old booking note'}),'SCHEDULED');
+ assert.equal(contentStatus({status:'publishing',seo:{editorialWarnings:['Check source']}}),'SCHEDULED');
+ assert.equal(contentStatus({status:'approved',version:3,approved_version:3,seo:{editorialWarnings:['Confirmed']}}),'APPROVED');
+ assert.equal(contentStatus({status:'unknown',seo:{}}),'NEED_ATTENTION');
  assert.equal(Object.keys(CONTENT_STATUS).length,7);
 });
 test('canonical filters use the persisted classification with tenant and profile scope',()=>{
@@ -19,5 +24,5 @@ test('canonical filters use the persisted classification with tenant and profile
   assert.deepEqual(q.values,[page,status]);assert.match(q.where,/workspace_id=\$1.*page_id=\$2.*content_status=\$3/);
  }
  assert.deepEqual(contentListQuery(new URLSearchParams({status:'preparing'})).values,[null,'PREPARING']);
- assert.match(contentListQuery(new URLSearchParams({status:'attention'})).where,/content_status IN \('NEED_ATTENTION','FAILED'\)/);
+ assert.match(contentListQuery(new URLSearchParams({status:'attention'})).where,/content_status IN \('NEED_ATTENTION','FAILED'\).*status NOT IN \('scheduled','publishing','published'\)/s);
 });

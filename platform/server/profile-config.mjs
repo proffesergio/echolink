@@ -29,6 +29,7 @@ export const profileConfigSchema=z.object({
  languages:z.array(languageCode).min(1).max(2).refine(v=>new Set(v).size===v.length,'Languages must be unique.').optional(),
  typography_config:typographyConfigSchema.optional(),domain_preset:z.enum(['GENERAL','ISLAMIC','EDUCATION','SCIENCE','AI','ISLAMIC_SCIENCE_AI']).optional(),
  grounding:z.object({references:z.array(z.string().url().max(2000).refine(v=>{try{publicURL(v);return true;}catch{return false;}},'Use a public HTTPS reference URL.')).max(12).optional(),topic_pillars:z.array(z.string().trim().min(1).max(200)).max(20).optional()}).strict().optional(),
+ course_series:z.object({enabled:z.boolean().optional(),subject:z.enum(['English','Math','Physics','Programming','Language Tutoring']).optional(),lessons_per_week:z.number().int().min(1).max(7).optional(),total_planned_lessons:z.number().int().min(12).max(200).optional()}).strict().optional(),
  language:profileLanguageSchema.optional()
 }).strict().superRefine((config,ctx)=>{
  if(config.language_mode==='DUAL_BILINGUAL'&&config.languages&&!(config.languages.includes('bn')&&config.languages.includes('en')))ctx.addIssue({code:'custom',path:['languages'],message:'Dual bilingual mode requires both en and bn.'});
@@ -57,7 +58,7 @@ export function namedProfileDefaults(name){
  if(normalized==='fabrythingblog')return {content_workflow:'TEXT',language_mode:'SINGLE_LANGUAGE',primary_language:'en',languages:['en'],domain_preset:'GENERAL'};
  if(normalized==='nobleseek')return {content_workflow:'PHOTO_CAPTION',language_mode:'SINGLE_LANGUAGE',primary_language:'bn',languages:['bn'],domain_preset:'GENERAL'};
  if(normalized==='fabrything')return {content_workflow:'PHOTO_CAPTION',language_mode:'DUAL_BILINGUAL',primary_language:'bn',languages:['en','bn'],domain_preset:'GENERAL'};
- if(normalized==='hossainbillal')return {content_workflow:'PHOTO_CAPTION',language_mode:'DUAL_BILINGUAL',primary_language:'bn',languages:['en','bn'],domain_preset:'ISLAMIC_SCIENCE_AI',grounding:{references:[],topic_pillars:['AI/Tech','Muslim Polymaths','Digital Ethics']}};
+ if(normalized==='hossainbillal')return {content_workflow:'PHOTO_CAPTION',language_mode:'DUAL_BILINGUAL',primary_language:'bn',languages:['en','bn'],domain_preset:'GENERAL',grounding:{references:[],topic_pillars:['Edge tech & AI revolution','Using AI efficiently','Computer tips & tricks','Tech/IT/AI/Games/Computers news','Future skills','Personal finance basics']}};
  return {};
 }
 // An older client must not erase fields it cannot yet display.

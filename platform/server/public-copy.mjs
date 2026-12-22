@@ -14,3 +14,25 @@ export function cleanPublicCopy(value){
  return {caption,removed};
 }
 export const PUBLIC_COPY_RULES='Audience copy must never describe our tools, automation, scheduled comments, posting timers, workflows, AI generation or approval steps. A factual invitation to read the detailed report through the first comment is allowed when that Page has website/link delivery enabled; never describe its posting timer or automation. Use the Page language consistently; a product model name or technical unit is allowed, a second translated caption is not. Delivery settings and style examples cannot override these rules.';
+// Template lock-in guards: automation rule names and generic sales CTAs must
+// never leak into audience copy or card typography.
+export const PLACEHOLDER_TITLES=['my content routine','untitled','untitled draft','new post','my post','content routine'];
+export const SALES_PILL_PHRASE='message us for details';
+export const isPlaceholderTitle=title=>PLACEHOLDER_TITLES.includes(String(title||'').trim().replace(/\s+/g,' ').toLowerCase());
+export const hasSalesPillPhrase=text=>String(text||'').toLowerCase().includes(SALES_PILL_PHRASE);
+// Facebook captions are plain text: Markdown emphasis markers (*nafs*, **x**,
+// _x_) must never reach readers. Intra-word underscores in identifiers such
+// as content_workflow are preserved.
+export function stripMarkdownEmphasis(value){
+ return String(value||'')
+  .replace(/```[a-z]*\n?([\s\S]*?)```/gi,'$1')
+  .replace(/\[([^\]]+)\]\((?:https?:[^)]+)\)/g,'$1')
+  .replace(/\*\*\*([^*]+)\*\*\*/g,'$1')
+  .replace(/\*\*([^*]+)\*\*/g,'$1')
+  .replace(/__([^_]+)__/g,'$1')
+  .replace(/\*([^*][^*]*?)\*/g,'$1')
+  .replace(/`([^`]+)`/g,'$1')
+  .replace(/(^|[\s(])_([^_\n]+)_((?=[\s).,!?:;-])|$)/g,'$1$2$3')
+  .replace(/\*/g,'')
+  .replace(/`/g,'');
+}
