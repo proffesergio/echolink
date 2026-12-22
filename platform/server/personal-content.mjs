@@ -39,6 +39,16 @@ export function normalizeHashtags(tags){
  return out;
 }
 export function isPersonalProfilePage(page){return !!page&&(entityType(page)==='PERSONAL_PROFILE'||page.destination_type==='facebook_profile');}
+// Automatic publishing may only be attempted for a human-approved (or
+// routine-approved clean) current version that passed the lint gate: no
+// safety hold, no needs_human_ref, no lint errors, and a substantive caption.
+export function canAutoPublishPersonalPost(post){
+ if(!post||!String(post.caption||'').trim()||String(post.caption).trim().length<60)return false;
+ if(post.approved_version==null||post.approved_version!==post.version)return false;
+ if(post.seo?.safety?.requiresHuman||post.seo?.contentEngine?.needsHumanReview)return false;
+ if(post.seo?.contentEngine?.lintErrors?.length)return false;
+ return true;
+}
 export function isPersonalContentPost(page,post){
  if(!post||['news','blog','reel','product_sale'].includes(post.type))return false;
  return post.seo?.contentEngine?.version==='personal_v1'||isPersonalProfilePage(page);

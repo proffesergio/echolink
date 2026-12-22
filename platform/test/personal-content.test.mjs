@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage} from '../server/personal-content.mjs';
+import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage,canAutoPublishPersonalPost} from '../server/personal-content.mjs';
 import {captionLanguageWarnings} from '../server/caption-generation.mjs';
 import {stripMarkdownEmphasis,isPlaceholderTitle} from '../server/public-copy.mjs';
 import {renderCreative} from '../server/creative.mjs';
@@ -149,6 +149,16 @@ test('personal tech-news discovery posts use the NobleSeek news card without a w
  assert(image.visibleText.includes('Technology'));
  assert(!image.visibleText.some(t=>/example\.com|nobleseek|fabrything/u.test(t)));
  assert.equal(image.sourcePhotoUsed,true);
+});
+
+test('automatic publishing is attempted only for approved, clean, substantive personal posts',()=>{
+ const base={caption:'x'.repeat(80),version:2,approved_version:2,seo:{contentEngine:{version:'personal_v1',needsHumanReview:false,lintErrors:[]}}};
+ assert.equal(canAutoPublishPersonalPost(base),true);
+ assert.equal(canAutoPublishPersonalPost({...base,approved_version:1}),false);
+ assert.equal(canAutoPublishPersonalPost({...base,seo:{safety:{requiresHuman:true}}}),false);
+ assert.equal(canAutoPublishPersonalPost({...base,seo:{contentEngine:{version:'personal_v1',needsHumanReview:true,lintErrors:[]}}}),false);
+ assert.equal(canAutoPublishPersonalPost({...base,seo:{contentEngine:{version:'personal_v1',needsHumanReview:false,lintErrors:['bad']}}}),false);
+ assert.equal(canAutoPublishPersonalPost({...base,caption:'short'}),false);
 });
 
 test('text-only fallback drafts may be approved without a photocard asset',()=>{

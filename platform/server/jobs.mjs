@@ -53,7 +53,7 @@ import {collectReportEvidence,generateNewsReport} from './news-desk.mjs';
 import {websiteBeforeDesign} from './website-first.mjs';
 import {generateJournalArticle,publishJournal,journalSignature} from './journal.mjs';
 import {prepareNewsSocial} from './news-social-stage.mjs';
-import {generatePersonalContent,isPersonalContentPost,isPersonalProfilePage,nextCourseLesson,personalBackgroundPrompt,pickPersonalNewsStory,PERSONAL_TOPIC_PILLARS} from './personal-content.mjs';
+import {generatePersonalContent,isPersonalContentPost,isPersonalProfilePage,nextCourseLesson,personalBackgroundPrompt,pickPersonalNewsStory,PERSONAL_TOPIC_PILLARS,canAutoPublishPersonalPost} from './personal-content.mjs';
 import {automaticDestination,websiteDestination} from '../shared/destinations.mjs';
 import {prepareJournalResearch} from './journal-research.mjs';
 import {publishWebsiteArticle} from './website-publication.mjs';
@@ -437,7 +437,37 @@ async function verifyPage(task){
  await transaction(task.workspace_id,async db=>{await workspaceLock(db,task.workspace_id);const current=await row(db,'pages',task.workspace_id,page.id),credential=await row(db,'connections',task.workspace_id,c.id);if(current.facebook_connection_id!==c.id||current.fb_page_id!==page.fb_page_id||credential.secret_cipher!==c.secret_cipher)throw new AppError(409,'The Page connection changed while verification ran. Verify the current settings again.');await db.query("UPDATE creator.connections SET secret_cipher=$3,status='connected',last_test_at=now(),last_test_result=$4 WHERE workspace_id=$1 AND id=$2",[task.workspace_id,c.id,encryptSecret({token:resolved.token},task.workspace_id),resolved.result]);await db.query('UPDATE creator.pages SET fb_verified=true WHERE workspace_id=$1 AND id=$2',[task.workspace_id,page.id]);});return resolved.result;
 }
 async function manualHandoff(task){
- await transaction(task.workspace_id,async db=>{await workspaceLock(db,task.workspace_id);const post=await row(db,'posts',task.workspace_id,task.post_id),page=await row(db,'pages',task.workspace_id,task.page_id);if(page.destination_type!=='facebook_profile')throw new AppError(409,'This task is only for a personal-profile handoff.');if(post.status==='ready_manual')return;if(post.status!=='scheduled')throw new AppError(409,'This handoff was canceled or changed.');await publishGate(db,task.workspace_id,page,post);await db.query("UPDATE creator.posts SET status='ready_manual',updated_at=now() WHERE workspace_id=$1 AND id=$2",[task.workspace_id,post.id]);await audit(db,task.workspace_id,null,'post.profile_handoff_ready','post',post.id);});return {message:'Caption and image are ready. Publish them manually on your profile, then confirm the Facebook post link. No Facebook post was submitted by EchoLink.'};
+ const outcome=await transaction(task.workspace_id,async db=>{await workspaceLock(db,task.workspace_id);const post=await row(db,'posts',task.workspace_id,task.post_id),page=await row(db,'pages',task.workspace_id,task.page_id);if(page.destination_type!=='facebook_profile')throw new AppError(409,'This task is only for a personal-profile handoff.');if(post.status==='ready_manual')return {readyManual:true};if(post.status!=='scheduled')throw new AppError(409,'This handoff was canceled or changed.');
+  // Try a real automatic publication first when this profile has a connected
+  // Facebook identity that matches its configured id AND the approved current
+  // version passed every content gate. Meta does not offer third-party apps a
+  // general personal-profile posting API, so in the normal configuration no
+  // eligible connection exists and the attempt is skipped transparently: the
+  // post falls back to a ready-to-share handoff instead of failing.
+  if(page.facebook_connection_id&&page.fb_page_id&&canAutoPublishPersonalPost(post)){
+   try{
+    const c=await connectionFor(task.workspace_id,page.facebook_connection_id),identity=await facebookIdentity(c);
+    if(identity.id!==page.fb_page_id)throw new AppError(400,'The connected Facebook identity does not match this profile.');
+    const version=/^v\d+\.0$/.test(c.config.version||'')?c.config.version:'v21.0';let response;
+    if(post.creative.assetId){
+     const asset=(await db.query('SELECT * FROM creator.assets WHERE workspace_id=$1 AND id=$2',[task.workspace_id,post.creative.assetId])).rows[0];if(!asset)throw new AppError(404,'The prepared image is missing.');
+     const form=new FormData();form.set('caption',post.caption);form.set('source',new Blob([await readFile(asset.path)],{type:asset.mime||'image/jpeg'}));
+     response=await remoteJSON(`https://graph.facebook.com/${version}/${page.fb_page_id}/photos`,{method:'POST',headers:{authorization:'Bearer '+c.secret.token},body:form,maxBytes:1000000});
+    }else response=await remoteJSON(`https://graph.facebook.com/${version}/${page.fb_page_id}/feed`,{method:'POST',headers:{authorization:'Bearer '+c.secret.token,'content-type':'application/json'},body:{message:post.caption},maxBytes:1000000});
+    const remoteId=response.post_id||response.id;if(!remoteId)throw new AppError(502,'Facebook did not return a post id.');
+    await db.query("UPDATE creator.posts SET status='published',fb_post_id=$3,published_at=now(),last_error=NULL,updated_at=now() WHERE workspace_id=$1 AND id=$2",[task.workspace_id,post.id,remoteId]);
+    await db.query("UPDATE creator.usage_reservations SET status='consumed' WHERE workspace_id=$1 AND post_id=$2",[task.workspace_id,post.id]);
+    await audit(db,task.workspace_id,null,'post.auto_published_profile','post',post.id,{remoteId});
+    return {autoPublished:true,remoteId};
+   }catch(error){
+    const detail=String(error?.message||'Automatic Facebook publication was rejected.').slice(0,300);
+    await db.query("UPDATE creator.posts SET seo=jsonb_set(seo,'{autoPublishAttempt}',$3::jsonb) WHERE workspace_id=$1 AND id=$2",[task.workspace_id,post.id,JSON.stringify({at:new Date().toISOString(),ok:false,error:detail})]);
+    await audit(db,task.workspace_id,null,'post.auto_publish_attempt_failed','post',post.id,{error:detail});
+   }
+  }
+  await publishGate(db,task.workspace_id,page,post);await db.query("UPDATE creator.posts SET status='ready_manual',updated_at=now() WHERE workspace_id=$1 AND id=$2",[task.workspace_id,post.id]);await audit(db,task.workspace_id,null,'post.profile_handoff_ready','post',post.id);await queueApprovalNotification(db,task.workspace_id,page,post,{force:true});return {readyManual:true};
+ });
+ return outcome?.autoPublished?{autoPublished:true,message:'Published automatically to Facebook with the connected identity.'}:{message:'Caption and image are ready in Ready to share. EchoLink could not publish to this personal profile through Meta, so copy the caption, post it on your profile, then confirm the link. No silent failure: the prepared post stays ready until you confirm.'};
 }
 async function syncInsights(task){
  const page=await transaction(task.workspace_id,db=>row(db,'pages',task.workspace_id,task.page_id));if(page.destination_type==='facebook_profile')throw new AppError(400,'Import your own profile metrics; the Page insights API does not support this destination.');if(!page.fb_verified||!page.facebook_connection_id)throw new AppError(409,'Connect this Facebook Page first.');
@@ -499,6 +529,7 @@ export async function recoverExpiredTasks({transact=transaction}={}){return tran
 },{owner:true});}
 export async function continuePipeline(task,result,{transact=transaction,queue=enqueue,capacity=requireGenerationCapacity,notify=queueApprovalNotification,publication=queuePublication}={}){
  if(result.hold){if(task.input.pipeline?.ruleId)await transact(task.workspace_id,db=>db.query("UPDATE creator.automation_rules SET next_run_at=now()+interval '1 minute',refill_until=NULL,last_message='Editorial hold retained; queue maintenance will bound routine holds while a fresh candidate is selected.' WHERE workspace_id=$1 AND id=$2",[task.workspace_id,task.input.pipeline.ruleId]));return;}
+ if(task.kind==='manual_handoff'&&result?.autoPublished)return;
  if(!['aggregate','research_journal','discover_personal','generate','write_article','creative','render_reel'].includes(task.kind))return;
  const w=task.workspace_id,pipeline=task.input.pipeline,postId=task.post_id||result.postId;if(!postId){if(pipeline?.ruleId)await transact(w,db=>db.query("UPDATE creator.automation_rules SET refill_until=NULL,next_run_at=now()+interval '1 minute'*CASE WHEN EXISTS(SELECT 1 FROM creator.pages p WHERE p.id=creator.automation_rules.page_id AND p.kind='news' AND p.aggregation_enabled) THEN 1 ELSE interval_minutes END,last_message='No fresh source found. Generation is resting until the source cooldown ends.' WHERE workspace_id=$1 AND id=$2",[w,pipeline.ruleId]));return;}
  await transact(w,async db=>{
