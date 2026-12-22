@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage,canAutoPublishPersonalPost} from '../server/personal-content.mjs';
+import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage,canAutoPublishPersonalPost,estimateTokens} from '../server/personal-content.mjs';
 import {captionLanguageWarnings} from '../server/caption-generation.mjs';
 import {stripMarkdownEmphasis,isPlaceholderTitle} from '../server/public-copy.mjs';
 import {renderCreative} from '../server/creative.mjs';
@@ -103,7 +103,7 @@ test('personal prompt is restructured around edge tech and news analysis, not fa
  assert.match(prompt,/Edge tech & the AI revolution/u);
  assert.match(prompt,/Computer tips, tricks/u);
  assert.match(prompt,/Never add religious framing/u);
- assert.match(prompt,/QURAN_SCIENCE only when/u);
+ assert.match(prompt,/QURAN_SCIENCE:/u);
  assert.match(prompt,/essential context from that source/u);
  assert.doesNotMatch(prompt,/Muslim Polymaths/u);
  const system=personalSystemPrompt(page);
@@ -159,6 +159,17 @@ test('automatic publishing is attempted only for approved, clean, substantive pe
  assert.equal(canAutoPublishPersonalPost({...base,seo:{contentEngine:{version:'personal_v1',needsHumanReview:true,lintErrors:[]}}}),false);
  assert.equal(canAutoPublishPersonalPost({...base,seo:{contentEngine:{version:'personal_v1',needsHumanReview:false,lintErrors:['bad']}}}),false);
  assert.equal(canAutoPublishPersonalPost({...base,caption:'short'}),false);
+});
+
+test('discovery prompts are trimmed to fit a 4096-token context with a capped output',async()=>{
+ const hugeSource={title:'Edge AI chip launch',url:'https://example.com/edge-ai',excerpt:'কৃত্রিম বুদ্ধিমত্তা '.repeat(1200)};
+ let seenPrompt='',seenConnection=null;
+ const result=await generatePersonalContent({page,post:{title:'',body:'Analyse this technology news story. '+'খবর '.repeat(800),type:'image',source_url:'https://example.com/edge-ai',creative:{ratio:'1:1'},seo:{research:{sources:[hugeSource,{...hugeSource,url:'https://example.com/second'}]}}},connection:{config:{contextTokens:4096,maxOutputTokens:1800}},secret:{}},{complete:async(connection,secret,prompt)=>{seenConnection=connection;seenPrompt=prompt;return JSON.stringify({...valid,grounding_status:'verified',source_url:'https://example.com/edge-ai'});}});
+ assert.equal(result.title,'Fix a slow laptop safely');
+ assert(seenConnection.config.maxOutputTokens<=1000,'output must be capped for the JSON contract');
+ const budget=4096-Math.min(1800,1000)-256;
+ assert(estimateTokens(seenPrompt)<=budget+400,`prompt estimate ${estimateTokens(seenPrompt)} exceeds budget ${budget}`);
+ assert(seenPrompt.length<9000);
 });
 
 test('text-only fallback drafts may be approved without a photocard asset',()=>{
