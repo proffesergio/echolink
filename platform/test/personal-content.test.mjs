@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage,canAutoPublishPersonalPost,estimateTokens} from '../server/personal-content.mjs';
 import {captionLanguageWarnings} from '../server/caption-generation.mjs';
 import {stripMarkdownEmphasis,isPlaceholderTitle} from '../server/public-copy.mjs';
-import {renderCreative} from '../server/creative.mjs';
+import {renderCreative,rasterImage} from '../server/creative.mjs';
 import {workflowPublicationProblem} from '../shared/content-workflow.mjs';
 
 const valid={
@@ -170,6 +170,12 @@ test('discovery prompts are trimmed to fit a 4096-token context with a capped ou
  const budget=4096-Math.min(1800,1000)-256;
  assert(estimateTokens(seenPrompt)<=budget+400,`prompt estimate ${estimateTokens(seenPrompt)} exceeds budget ${budget}`);
  assert(seenPrompt.length<9000);
+});
+
+test('AVIF source photos from news feeds are accepted as raster images',()=>{
+ const avif=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypavif')]);
+ assert.equal(rasterImage(avif),true);
+ assert.equal(rasterImage(Buffer.from('not an image')),false);
 });
 
 test('text-only fallback drafts may be approved without a photocard asset',()=>{
