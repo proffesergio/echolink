@@ -109,7 +109,25 @@ export async function api(request,path,body={},identityVerifier){
   }
   return {...await queueSummary(db,w,page,rule),result};
  });
- const catalogue=path.match(/^\/api\/pages\/([a-f0-9-]{36})\/meta-catalogue$/);
+ if(path==='/api/posts/bulk-manual-published'&&method==='POST')return transaction(w,async db=>{
+   await workspaceLock(db,w);
+   const parsed=z.object({ids:z.array(z.string().uuid()).min(1).max(100),url:z.string().url().max(2000).optional()}).strict().safeParse(body);
+   if(!parsed.success)throw new AppError(400,'Select at least one post to mark as manually published.');
+   let url=null;if(parsed.data.url){const link=publicURL(parsed.data.url);if(!['facebook.com','www.facebook.com','m.facebook.com'].includes(link.hostname)||link.pathname==='/')throw new AppError(400,'Enter the HTTPS Facebook URL of the published post.');url=link.href;}
+   let published=0;
+   for(const id of parsed.data.ids){
+    const post=await row(db,'posts',w,id),page=await row(db,'pages',w,post.page_id);
+    if(!isPersonalProfilePage(page))throw new AppError(409,'Bulk manual publishing is only for personal-profile posts.');
+    if(['published','publishing','unknown'].includes(post.status))continue;
+    if(!String(post.caption||'').trim())throw new AppError(409,'Generate a caption before marking it published: '+(post.title||'untitled'));
+    await db.query("UPDATE creator.posts SET status='published',manual_url=COALESCE($4,manual_url),published_at=now(),last_error=NULL,updated_at=now() WHERE workspace_id=$1 AND id=$2 AND status NOT IN ('published','publishing','unknown')",[w,id,url]);
+    await db.query("UPDATE creator.usage_reservations SET status='consumed',updated_at=now() WHERE workspace_id=$1 AND post_id=$2",[w,id]);
+    await audit(db,w,actor,'post.manual_publication_confirmed','post',id,{bulk:true,url});
+    published++;
+   }
+   return {ok:true,published,message:published+' post(s) marked as manually published.'};
+  });
+  const catalogue=path.match(/^\/api\/pages\/([a-f0-9-]{36})\/meta-catalogue$/);
  if(catalogue&&['GET','POST'].includes(method))return transaction(w,async db=>{
   const result=await pageCatalogue(db,w,catalogue[1]);let policy=result.page.creative_policy?.metaCatalogue;
   if(method==='POST'){

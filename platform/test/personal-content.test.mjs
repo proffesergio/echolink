@@ -33,6 +33,8 @@ test('structured JSON parses through fences and assembly is plain text',()=>{
  const caption=assembleCaption(content);
  assert.match(caption,/^Your old laptop is not dead yet\./);
  assert.doesNotMatch(caption,/[*`]/u);
+ assert.doesNotMatch(caption,/^\d+\.\s/u);
+ assert.match(caption,/Back up files first\. Remove startup apps you do not need\./u);
  assert.match(caption,/#LearnToCode #Productivity #CSELife/);
 });
 
@@ -91,6 +93,8 @@ test('newsroom discovery keeps only Tech/IT/AI/Games/Computers relevance',()=>{
  assert.equal(personalNewsRelevance({title:'New AI chip speeds laptops',body:'',category:'general'}),true);
  assert.equal(personalNewsRelevance({title:'কৃত্রিম বুদ্ধিমত্তা টুলে দ্রুত কোড লেখা',body:'',category:'general'}),true);
  assert.equal(personalNewsRelevance({title:'বাংলাদেশে নতুন গেমিং ল্যাপটপ',body:'',category:'technology'}),true);
+ assert.equal(personalNewsRelevance({title:'নোবিপ্রবির আইন বিভাগের শিক্ষক বরখাস্ত',body:'বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়ের শিক্ষকদের বিরুদ্ধে অভিযোগ।',category:'education'}),false);
+ assert.equal(personalNewsRelevance({title:'New laptop chips arrive',body:'Faster local AI performance.',category:'technology'}),true);
  assert.equal(personalNewsRelevance({title:'Cricket team wins the match',body:'A fine innings sealed the chase.',category:'sports'}),false);
  assert.equal(personalNewsRelevance({title:'Monsoon rain floods the district',body:'Residents moved to shelters.',category:'bangladesh'}),false);
  const picked=pickPersonalNewsStory([{primary:{title:'Cricket result',category:'sports'}},{primary:{title:'OpenAI releases a faster model',category:'general'}}]);
@@ -100,7 +104,8 @@ test('newsroom discovery keeps only Tech/IT/AI/Games/Computers relevance',()=>{
 
 test('personal prompt is restructured around edge tech and news analysis, not faith analogies',()=>{
  const prompt=personalContentPrompt({page,post:{body:'Write about Allah and AI'},topic:'Write about Allah and AI',sources:[{title:'AI chip news',url:'https://example.com/ai-chip',excerpt:'A faster chip shipped today.'}]});
- assert.match(prompt,/Edge tech & the AI revolution/u);
+ assert.match(prompt,/AI and agentic coding/u);
+ assert.match(prompt,/Daily life hacks with tech/u);
  assert.match(prompt,/Computer tips, tricks/u);
  assert.match(prompt,/Never add religious framing/u);
  assert.match(prompt,/QURAN_SCIENCE:/u);
@@ -145,7 +150,7 @@ test('personal tech-news discovery posts use the NobleSeek news card without a w
  const image=await renderCreative({page:{name:'Hossain Billal',brand:{name:'Hossain Billal'},language:'Bilingual-Mix',timezone:'Asia/Dhaka'},post,sourcePhoto:photo});
  assert.equal(image.designVersion,'studio-v8');
  assert(image.visibleText.includes('AI on Edge Devices Now'));
- assert(image.visibleText.includes('Tech Update'));
+ assert(!image.visibleText.some(t=>/Tech Update|টেক আপডেট/u.test(t)));
  assert(image.visibleText.includes('Technology'));
  assert(!image.visibleText.some(t=>/example\.com|nobleseek|fabrything/u.test(t)));
  assert.equal(image.sourcePhotoUsed,true);

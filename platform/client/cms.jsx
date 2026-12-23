@@ -13,15 +13,15 @@ export function ContentToolbar({query,setQuery,layout,setLayout,total,loaded,upd
  return <div className="cms-toolbar"><label className="cms-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Search loaded content" placeholder="Search titles and captions…" value={query} onChange={e=>setQuery(e.target.value)}/></label><span className="cms-result-count">{loaded} of {total} loaded{updatedAt&&<small>Updated {new Date(updatedAt).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}</small>}</span><div className="cms-view-toggle" aria-label="Content layout"><button aria-pressed={layout==='list'} onClick={()=>setLayout('list')} title="List view" aria-label="List view">☷ <span>List</span></button><button aria-pressed={layout==='grid'} onClick={()=>setLayout('grid')} title="Grid view" aria-label="Grid view">▦ <span>Grid</span></button></div><button className="small" disabled={loading} onClick={refresh}>↻ Update list</button></div>;
 }
 
-export function ContentRow({post,pageName,expanded,toggle}){
+export function ContentRow({post,pageName,expanded,toggle,selectable,selected,onToggle}){
  const image=post.creative?.assetId?'/api/assets/'+post.creative.assetId:post.creative?.sourceImage;
  const when=post.published_at||post.scheduled_at||post.planned_at||post.updated_at;
- return <button className="cms-content-row" onClick={toggle} aria-expanded={expanded} aria-label={(expanded?'Hide':'View')+' details: '+post.title}>
+ return <><button className="cms-content-row" onClick={toggle} aria-expanded={expanded} aria-label={(expanded?'Hide':'View')+' details: '+post.title}>
   {image&&post.creative?.mime!=='video/mp4'?<img src={image} alt="" loading="lazy" referrerPolicy="no-referrer"/>:<span className="cms-content-placeholder" aria-hidden="true">{post.type==='reel'?'▷':'▤'}</span>}
   <span className="cms-row-title"><h3>{draftTitle(post)}</h3><small>{pageName} · {String(post.type||'Post').replaceAll('_',' ')}</small></span>
   <span className={'status '+(post.content_status||contentStatus(post))}>{String(post.content_status||contentStatus(post)).replaceAll('_',' ')}</span>
   <span className="cms-row-date">{when?new Date(when).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'Unscheduled'}<small>{post.published_at?'Published':post.scheduled_at?'Scheduled':post.planned_at?'Planned':'Updated'}</small></span><span className="cms-row-chevron" aria-hidden="true">{expanded?'−':'+'}</span>
- </button>;
+ </button>{selectable&&<label className="cms-row-select"><input type="checkbox" aria-label={'Select '+draftTitle(post)+' for bulk manual publishing'} checked={!!selected} onChange={event=>onToggle?.(event.target.checked)}/><span>Select</span></label>}</>;
 }
 
 export function ContentGridCard({post,pageName,deliveries=[],viewDetails,edit}){
