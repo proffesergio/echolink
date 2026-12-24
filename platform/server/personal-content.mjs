@@ -13,7 +13,7 @@ import {AppError} from './errors.mjs';
 export const PERSONAL_MODES=['TECH_FIX','FINANCE_LEARNING','COSMOS_MIND','QURAN_SCIENCE','COURSE_LESSON','PROMO'];
 export const GROUNDING_STATUSES=['verified','general_tech','needs_human_ref'];
 export const COURSE_SUBJECTS=['English','Math','Physics','Programming','Language Tutoring'];
-export const DEFAULT_FOOTER_BADGE='Hossain Billal • CSE & Tech';
+export const DEFAULT_FOOTER_BADGE='Hossain Billal';
 export const DEFAULT_TOTAL_LESSONS=90;
 
 const oneLine=value=>stripMarkdownEmphasis(String(value||'')).replace(/\s+/g,' ').replace(/["'}}\],]+\s*$/u,'').trim();

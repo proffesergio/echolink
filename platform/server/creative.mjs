@@ -35,12 +35,18 @@ export async function renderCreative({post,page,product,background,sourcePhoto,b
   const spec=personal.imageSpec||{};
   const rawHeadline=String(post.creative.headline||spec.headline_overlay||'').trim();
   const headline=!isPlaceholderTitle(rawHeadline)?rawHeadline:(!isPlaceholderTitle(post.title)?String(post.title).trim():'');
-  const subline=String(spec.subline_overlay||'').trim(),footer=String(spec.footer_badge||page.brand?.name||page.name||'').trim(),pad=Math.round(width*.07);
+  const subline=String(spec.subline_overlay||'').trim(),pad=Math.round(width*.07);
+  const motifText=`${spec.visual_concept||''} ${headline} ${post.title||''}`.toLowerCase();
+  const motif=/finance|money|business|startup|entrepreneur|ব্যবসা|টাকা/.test(motifText)?'finance':/space|cosmos|astro|satellite|rocket|planet|মহাকাশ/.test(motifText)?'space':/code|coding|agent|\bai\b|artificial|software|developer|automation|terminal|কোড|এজেন্ট/.test(motifText)?'code':'calm';
+  const motifSvg=motif==='code'?`<g opacity=".55"><rect x="${width*.58}" y="${height*.16}" width="${width*.34}" height="${height*.30}" rx="18" fill="#0b1c24" fill-opacity=".55" stroke="#67e8f9" stroke-opacity=".45" stroke-width="3"/><circle cx="${width*.62}" cy="${height*.205}" r="7" fill="#67e8f9"/><circle cx="${width*.65}" cy="${height*.205}" r="7" fill="#67e8f9" opacity=".6"/><rect x="${width*.62}" y="${height*.26}" width="${width*.20}" height="10" rx="5" fill="#67e8f9" opacity=".75"/><rect x="${width*.62}" y="${height*.315}" width="${width*.26}" height="10" rx="5" fill="#a5f3fc" opacity=".5"/><rect x="${width*.62}" y="${height*.37}" width="${width*.15}" height="10" rx="5" fill="#67e8f9" opacity=".65"/><circle cx="${width*.80}" cy="${height*.58}" r="34" fill="none" stroke="#67e8f9" stroke-opacity=".5" stroke-width="3"/><circle cx="${width*.80}" cy="${height*.58}" r="8" fill="#67e8f9"/></g>`
+   :motif==='finance'?`<g opacity=".6"><rect x="${width*.60}" y="${height*.38}" width="${width*.06}" height="${height*.16}" rx="6" fill="#34d399" opacity=".55"/><rect x="${width*.69}" y="${height*.32}" width="${width*.06}" height="${height*.22}" rx="6" fill="#34d399" opacity=".7"/><rect x="${width*.78}" y="${height*.25}" width="${width*.06}" height="${height*.29}" rx="6" fill="#34d399" opacity=".85"/><path d="M ${width*.58} ${height*.40} L ${width*.72} ${height*.30} L ${width*.82} ${height*.34} L ${width*.92} ${height*.20}" fill="none" stroke="#a7f3d0" stroke-width="5" stroke-linecap="round"/></g>`
+   :motif==='space'?`<g fill="#e0f2fe"><circle cx="${width*.70}" cy="${height*.22}" r="5"/><circle cx="${width*.82}" cy="${height*.30}" r="4"/><circle cx="${width*.62}" cy="${height*.36}" r="6"/><circle cx="${width*.88}" cy="${height*.18}" r="3"/><circle cx="${width*.76}" cy="${height*.44}" r="4"/><ellipse cx="${width*.78}" cy="${height*.32}" rx="${width*.16}" ry="${height*.07}" fill="none" stroke="#7dd3fc" stroke-opacity=".5" stroke-width="3" transform="rotate(-18 ${width*.78} ${height*.32})"/><circle cx="${width*.78}" cy="${height*.32}" r="26" fill="#38bdf8" opacity=".75"/></g>`
+   :`<circle cx="${width*.82}" cy="${height*.34}" r="${width*.22}" fill="${accent}" opacity=".16"/><circle cx="${width*.68}" cy="${height*.58}" r="${width*.07}" fill="#ffffff" opacity=".08"/>`;
   const layers=[];
   if(background)layers.push({input:await sharp(background,{limitInputPixels:40000000}).resize(width,height,{fit:'cover'}).png().toBuffer(),left:0,top:0});
-  else layers.push({input:Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="personal" cx="78%" cy="30%" r="90%"><stop stop-color="#274b57"/><stop offset=".55" stop-color="#14252d"/><stop offset="1" stop-color="#0b151b"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#personal)"/><circle cx="${width*.82}" cy="${height*.34}" r="${width*.22}" fill="${accent}" opacity=".16"/></svg>`),left:0,top:0});
+  else layers.push({input:Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="personal" cx="78%" cy="30%" r="90%"><stop stop-color="#274b57"/><stop offset=".55" stop-color="#14252d"/><stop offset="1" stop-color="#0b151b"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#personal)"/>${motifSvg}</svg>`),left:0,top:0});
   layers.push({input:Buffer.from(`<svg width="${width}" height="${height}"><defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#000000" stop-opacity=".08"/><stop offset=".55" stop-color="#000000" stop-opacity=".34"/><stop offset="1" stop-color="#000000" stop-opacity=".72"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#shade)"/></svg>`),left:0,top:0});
-  layers.push({input:await typography(page.brand?.name||page.name,{width:width-pad*2,height:36,size:24,color:'#e8eef0',page}),left:pad,top:44});
+  layers.push({input:await typography(page.brand?.name||page.name,{width:width-pad*2,height:36,size:24,color:'#8fa3ab',page}),left:pad,top:44});
   const headY=Math.round(height*.30);
   layers.push({input:Buffer.from(`<svg width="76" height="8"><rect width="76" height="8" rx="4" fill="${accent}"/></svg>`),left:pad,top:headY-28});
   if(headline)layers.push({input:await typography(headline,{width:Math.round(width*.84),height:Math.round(height*.30),size:64,color:'#ffffff',weight:'bold',page,role:'headline'}),left:pad,top:headY});
@@ -49,10 +55,8 @@ export async function renderCreative({post,page,product,background,sourcePhoto,b
    const pill=String(post.creative.cta||'Message us for details');
    layers.push({input:Buffer.from(`<svg width="420" height="64"><rect width="100%" height="100%" rx="32" fill="${accent}"/></svg>`),left:pad,top:height-150});
    layers.push({input:await typography(pill,{width:380,height:40,size:25,color:'#ffffff',page}),left:pad+20,top:height-138});
-  }else if(footer){
-   layers.push({input:await typography(footer,{width:width-pad*2,height:36,size:23,color:'#aebec3',page}),left:pad,top:height-84});
   }
-  const visibleText=[headline,subline,personal.mode==='PROMO'?String(post.creative.cta||'Message us for details'):footer].filter(Boolean);
+  const visibleText=[headline,subline,personal.mode==='PROMO'?String(post.creative.cta||'Message us for details'):''].filter(Boolean);
   return applyProfileRendering({bytes:await sharp({create:{width,height,channels:4,background:'#0b151b'}}).composite(layers).jpeg({quality:93,mozjpeg:true}).toBuffer(),width,height,sourcePhotoUsed:false,designVersion:'personal-v1',visibleText},page);
  }
  const layers=[],pad=Math.round(width*.06),headerY=50;

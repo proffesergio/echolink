@@ -120,7 +120,7 @@ export async function api(request,path,body={},identityVerifier){
     if(!isPersonalProfilePage(page))throw new AppError(409,'Bulk manual publishing is only for personal-profile posts.');
     if(['published','publishing','unknown'].includes(post.status))continue;
     if(!String(post.caption||'').trim())throw new AppError(409,'Generate a caption before marking it published: '+(post.title||'untitled'));
-    await db.query("UPDATE creator.posts SET status='published',manual_url=COALESCE($4,manual_url),published_at=now(),last_error=NULL,updated_at=now() WHERE workspace_id=$1 AND id=$2 AND status NOT IN ('published','publishing','unknown')",[w,id,url]);
+    await db.query("UPDATE creator.posts SET status='published',manual_url=COALESCE($3,manual_url),published_at=now(),last_error=NULL,updated_at=now() WHERE workspace_id=$1 AND id=$2 AND status NOT IN ('published','publishing','unknown')",[w,id,url]);
     await db.query("UPDATE creator.usage_reservations SET status='consumed',updated_at=now() WHERE workspace_id=$1 AND post_id=$2",[w,id]);
     await audit(db,w,actor,'post.manual_publication_confirmed','post',id,{bulk:true,url});
     published++;

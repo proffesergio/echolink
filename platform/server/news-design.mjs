@@ -9,7 +9,7 @@ export function newsHeadline(post){
  return {title,highlight,color,markup:escape(title.slice(0,at))+`<span foreground="${color}">${escape(highlight)}</span>`+escape(title.slice(at+highlight.length))};
 }
 export async function renderNewsCreative({post,page,photo,brandLogo,website,width,height}){
- const layers=[],pad=Math.round(width*.06),landscape=width>height,photoY=Math.round(height*(landscape?.40:.44)),photoH=height-photoY,palette=page.profile_config?.typography_config?.palette||{},ink=palette.text||'#ffffff',paper=palette.background||'#080b0d',headline=newsHeadline({...post,creative:{...post.creative,highlightColor:post.creative?.highlightColor||palette.primary}}),accent=palette.primary||'#173e43';
+ const layers=[],pad=Math.round(width*.06),landscape=width>height,photoY=Math.round(height*(landscape?.40:.44)),photoH=height-photoY,palette=page.profile_config?.typography_config?.palette||{},ink=palette.text||'#ffffff',paper=palette.background||'#080b0d',headline=newsHeadline({...post,creative:{...post.creative,highlightColor:post.creative?.highlightColor||palette.primary}}),accent=palette.primary||'#173e43',personalEngine=post.seo?.contentEngine?.version==='personal_v1'?post.seo.contentEngine:null;
  const svg=(body,w=width,h=height,left=0,top=0)=>layers.push({input:Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`),left,top});
  svg(`<rect width="100%" height="100%" fill="${paper}"/>`);
  if(photo)layers.push({input:await sharp(photo,{limitInputPixels:40000000}).rotate().resize(width,photoH,{fit:'cover'}).png().toBuffer(),left:0,top:photoY});
@@ -22,8 +22,7 @@ export async function renderNewsCreative({post,page,photo,brandLogo,website,widt
   const logo=await sharp(prepared).resize({width:logoWidth,height:Math.round(height*.1),fit:'inside',withoutEnlargement:true}).png().toBuffer();
   layers.push({input:logo,left:pad,top:Math.round(height*.025)});
  }
- else{const logo=await sharp({text:{text:`<span foreground="${ink}" weight="bold">${escape(page.name)}</span>`,...fontOptions(page,'body',27,'Segoe UI'),width:Math.round(width*.4),rgba:true}}).png().toBuffer();layers.push({input:logo,left:pad,top:30});}
- const personalEngine=post.seo?.contentEngine?.version==='personal_v1'?post.seo.contentEngine:null;
+ else{const logo=await sharp({text:{text:`<span foreground="${personalEngine?'#8fa3ab':ink}" weight="bold">${escape(page.name)}</span>`,...fontOptions(page,'body',27,'Segoe UI'),width:Math.round(width*.4),rgba:true}}).png().toBuffer();layers.push({input:logo,left:pad,top:30});}
  const cardLanguage=personalEngine?.language==='en'||personalEngine?.language==='bn'?personalEngine.language:page.language;
  const category=categoryLabel(post.seo?.category||post.seo?.contentEngine?.discovery?.category||'general',cardLanguage==='en'?'English':cardLanguage),stamp=new Intl.DateTimeFormat(cardLanguage==='en'?'en-GB':'bn-BD',{timeZone:page.timezone||'Asia/Dhaka',day:'numeric',month:'long',year:'numeric'}).format(new Date(post.created_at||Date.now()));
  const meta=await sharp({text:{text:`<span foreground="#bfc8cd">${escape(stamp)}\n${escape(category)}</span>`,...fontOptions(page,'body',22),width:Math.round(width*.55),align:'right',spacing:10,rgba:true}}).png().toBuffer(),mm=await sharp(meta).metadata();layers.push({input:meta,left:width-pad-mm.width,top:Math.round(height*.04)});

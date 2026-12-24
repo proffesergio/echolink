@@ -1,4 +1,4 @@
-export const CONTENT_VIEWS=new Set(['attention','preparing','posts','review','drafts','scheduled','published','ready_manual','archive','trash']);
+export const CONTENT_VIEWS=new Set(['attention','preparing','posts','review','ready','drafts','scheduled','published','ready_manual','archive','trash']);
 export function contentListPath({view='posts',pageId='all',offset=0,limit=100}){
  const params=new URLSearchParams({limit:String(limit),offset:String(offset)});
  if(pageId&&pageId!=='all')params.set('page',pageId);
