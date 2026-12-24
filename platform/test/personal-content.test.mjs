@@ -172,6 +172,19 @@ test('journal relevance is technological products only, not body-keyword inciden
  assert.equal(relevantTechProduct({title:'Bluetooth earbuds pro',attributes:{category:'Earbuds & Headphones'}}),true);
 });
 
+test('tiny body points are dropped instead of failing structured validation',()=>{
+ const parsed=parsePersonalContent(JSON.stringify({...valid,caption:{...valid.caption,body_points:['Back up files first.','x','Remove startup apps.','']}}));
+ assert.deepEqual(parsed.caption.body_points,['Back up files first.','Remove startup apps.']);
+});
+
+test('Islamic posts use the light quote photocard with reference and no CSE/Tech text',async()=>{
+ const image=await renderCreative({page:{name:'Hossain Billal',brand:{name:'Hossain Billal'}},post:{title:'Hope after hardship',caption:'quote',creative:{ratio:'1:1',headline:'Do not lose heart'},seo:{contentEngine:{version:'personal_v1',mode:'QURAN_SCIENCE',language:'bn',imageSpec:{...valid.image_spec,headline_overlay:'Do not lose heart',reference_overlay:'Surah Al-Imran 3:139'}}}}});
+ assert.equal(image.designVersion,'personal-islamic-v1');
+ assert(image.visibleText.includes('Do not lose heart'));
+ assert(image.visibleText.includes('Surah Al-Imran 3:139'));
+ assert(!image.visibleText.some(t=>/CSE|Tech Update/u.test(t)));
+});
+
 test('automatic publishing is attempted only for approved, clean, substantive personal posts',()=>{
  const base={caption:'x'.repeat(80),version:2,approved_version:2,seo:{contentEngine:{version:'personal_v1',needsHumanReview:false,lintErrors:[]}}};
  assert.equal(canAutoPublishPersonalPost(base),true);

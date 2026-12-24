@@ -31,6 +31,35 @@ export async function renderCreative({post,page,product,background,sourcePhoto,b
   const newsPost=isPlaceholderTitle(post.title)?post:{...post,creative:{...post.creative,headline:String(post.title||'').trim()}};
   return applyProfileRendering(await renderNewsCreative({post:newsPost,page,photo:image,brandLogo,website,width,height}),page);
  }
+ if(personal?.mode==='QURAN_SCIENCE'){
+  const spec=personal.imageSpec||{};
+  const rawHeadline=String(post.creative.headline||spec.headline_overlay||'').trim();
+  const headline=!isPlaceholderTitle(rawHeadline)?rawHeadline:(!isPlaceholderTitle(post.title)?String(post.title).trim():'');
+  const reference=String(spec.reference_overlay||post.creative.referenceOverlay||'').trim();
+  const pad=Math.round(width*.08),layers=[];
+  let grid='';
+  for(let x=54;x<width;x+=54)grid+=`<line x1="${x}" y1="0" x2="${x}" y2="${height}" stroke="#141414" stroke-opacity=".05"/>`;
+  for(let y=54;y<height;y+=54)grid+=`<line x1="0" y1="${y}" x2="${width}" y2="${y}" stroke="#141414" stroke-opacity=".05"/>`;
+  layers.push({input:Buffer.from(`<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#f9f7f2"/>${grid}</svg>`),left:0,top:0});
+  const photoH=Math.round(height*.42),photoY=height-photoH;
+  if(background){
+   layers.push({input:await sharp(background,{limitInputPixels:40000000}).rotate().resize(width,photoH,{fit:'cover'}).grayscale().png().toBuffer(),left:0,top:photoY});
+   layers.push({input:Buffer.from(`<svg width="${width}" height="${Math.round(height*.14)}"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f9f7f2"/><stop offset="1" stop-color="#f9f7f2" stop-opacity="0"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#fade)"/></svg>`),left:0,top:photoY});
+  }else{
+   const arch=(cx,w2,h2,fill,op)=>`<path d="M ${cx-w2} ${height} L ${cx-w2} ${height-h2+40} Q ${cx-w2} ${height-h2} ${cx} ${height-h2} Q ${cx+w2} ${height-h2} ${cx+w2} ${height-h2+40} L ${cx+w2} ${height} Z" fill="${fill}" opacity="${op}"/>`;
+   layers.push({input:Buffer.from(`<svg width="${width}" height="${height}">${arch(width*.5,width*.20,photoH,'#ddd6c7',.85)}${arch(width*.28,width*.11,photoH*.72,'#e5dfd2',.9)}${arch(width*.72,width*.11,photoH*.72,'#e5dfd2',.9)}<circle cx="${width*.5}" cy="${height*.80}" r="${width*.035}" fill="#b8ae99"/></svg>`),left:0,top:0});
+  }
+  layers.push({input:await typography('"',{width:140,height:90,size:92,color:'#8a0f0f',weight:'bold',page}),left:pad,top:Math.round(height*.07)});
+  if(headline)layers.push({input:await typography(headline,{width:Math.round(width*.84),height:Math.round(height*.36),size:58,color:'#161616',weight:'bold',page,role:'headline'}),left:pad,top:Math.round(height*.17)});
+  if(reference){
+   const refY=Math.round(height*.55);
+   layers.push({input:Buffer.from(`<svg width="240" height="3"><rect width="240" height="3" fill="#161616" opacity=".65"/></svg>`),left:pad,top:refY});
+   layers.push({input:await typography('— '+reference,{width:Math.round(width*.8),height:40,size:27,color:'#3d3d3d',page}),left:pad,top:refY+14});
+  }
+  const name=String(page.brand?.name||page.name||'').trim();
+  if(name)layers.push({input:await typography(name,{width:Math.round(width*.4),height:34,size:22,color:background?'#e8eef0':'#8fa3ab',page}),left:Math.round(width*.58),top:height-52});
+  return applyProfileRendering({bytes:await sharp({create:{width,height,channels:4,background:'#f9f7f2'}}).composite(layers).jpeg({quality:93,mozjpeg:true}).toBuffer(),width,height,sourcePhotoUsed:!!background,designVersion:'personal-islamic-v1',visibleText:[headline,reference].filter(Boolean)},page);
+ }
  if(personal){
   const spec=personal.imageSpec||{};
   const rawHeadline=String(post.creative.headline||spec.headline_overlay||'').trim();
