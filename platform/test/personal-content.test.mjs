@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage,canAutoPublishPersonalPost,estimateTokens} from '../server/personal-content.mjs';
 import {captionLanguageWarnings} from '../server/caption-generation.mjs';
+import {relevantJournalTopic,relevantTechProduct} from '../server/journal-research.mjs';
 import {stripMarkdownEmphasis,isPlaceholderTitle} from '../server/public-copy.mjs';
 import {renderCreative,rasterImage} from '../server/creative.mjs';
 import {workflowPublicationProblem} from '../shared/content-workflow.mjs';
@@ -154,6 +155,21 @@ test('personal tech-news discovery posts use the NobleSeek news card without a w
  assert(image.visibleText.includes('Technology'));
  assert(!image.visibleText.some(t=>/example\.com|nobleseek|fabrything/u.test(t)));
  assert.equal(image.sourcePhotoUsed,true);
+});
+
+test('numbered-list scaffolding and JSON fragments are lint blockers for personal captions',()=>{
+ const lint=lintPersonalDraft({title:'Agent workflows',caption:'Agents help teams.\n\n1. Firstly, plan the task.\n2. Secondly, run it.\n\n#AI #Coding #Tools',mode:'TECH_FIX',groundingStatus:'general_tech',language:'en'});
+ assert(lint.errors.some(e=>/numbered-list scaffolding/u.test(e)));
+ const leak=lintPersonalDraft({title:'Agent workflows',caption:'Agents help teams and the result was paramount."}}, more.\n\n#AI #Coding #Tools',mode:'TECH_FIX',groundingStatus:'general_tech',language:'en'});
+ assert(leak.errors.some(e=>/JSON fragments/u.test(e)));
+});
+
+test('journal relevance is technological products only, not body-keyword incidents',()=>{
+ assert.equal(relevantJournalTopic('New wireless gaming mouse with 8K polling'),true);
+ assert.equal(relevantJournalTopic('University lecturers dismissed amid political allegations'),false);
+ assert.equal(relevantTechProduct({title:'Wireless mechanical keyboard',attributes:{category:'Keyboards & Mice'}}),true);
+ assert.equal(relevantTechProduct({title:'Vitamin C face wash',attributes:{category:'Beauty & Health'}}),false);
+ assert.equal(relevantTechProduct({title:'Bluetooth earbuds pro',attributes:{category:'Earbuds & Headphones'}}),true);
 });
 
 test('automatic publishing is attempted only for approved, clean, substantive personal posts',()=>{

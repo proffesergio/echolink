@@ -240,16 +240,8 @@ async function creative(task){
  if(product?.image_url&&policy.removeBackground!==false){await updateTask(task,25,'Isolating the real product and checking its edges and full silhouette');const response=await outbound(product.image_url,{maxBytes:12_000_000});if(!response.ok)throw new AppError(502,'The catalog product photo could not be downloaded.');sourcePhoto=response.bytes;try{const result=await removeProductBackground(sourcePhoto,{product});sourcePhoto=result.bytes;cutout=result.method;cutoutQuality=result.quality;}catch(error){cutout='original-photo';warnings.push(error instanceof AppError?error.message:'Background removal unavailable; original photo retained.');}}
  const personalEngine=post.seo?.contentEngine?.version==='personal_v1'?post.seo.contentEngine:null;
   if(personalEngine&&!product&&!personalEngine.discovery){
-   if(page.image_connection_id){const c=await connectionFor(task.workspace_id,page.image_connection_id);await updateTask(task,45,'Generating the topic photocard background (no text in the image model)');try{background=await imageGeneration(c,c.secret,personalBackgroundPrompt(personalEngine,post));backgroundMethod='ai-generated';}catch(error){warnings.push('Image design failed; the concise text caption is kept ready to publish instead of a generic template.');}}
-   else warnings.push('No image model is connected for this profile; the concise text caption is kept ready to publish instead of a generic template.');
-   if(!background){
-    await transaction(task.workspace_id,async client=>{
-     const seo={...post.seo,contentEngine:{...personalEngine,textOnlyFallback:true,textOnlyReason:'Image design unavailable; concise text caption ready to publish.'}};
-     const saved=await client.query("UPDATE creator.posts SET seo=$3,status='review',approved_version=NULL,last_error=NULL,version=version+1,updated_at=now() WHERE workspace_id=$1 AND id=$2 AND version=$4 AND status IN ('draft','review','approved','failed') RETURNING id",[task.workspace_id,post.id,seo,post.version]);
-     if(!saved.rowCount)throw new AppError(409,'The post changed while the creative was being prepared.');
-    });
-    return {postId:post.id,textOnly:true,backgroundMethod:'text-only-fallback',warnings};
-   }
+   if(page.image_connection_id){const c=await connectionFor(task.workspace_id,page.image_connection_id);await updateTask(task,45,'Generating the topic photocard background (no text in the image model)');try{background=await imageGeneration(c,c.secret,personalBackgroundPrompt(personalEngine,post));backgroundMethod='ai-generated';}catch(error){warnings.push('AI background unavailable; composing the designed dark editorial card instead.');}}
+   if(!background){backgroundMethod='personal-designed';warnings.push('No image model is connected for this profile; composing the designed dark editorial photocard.');}
   }
   if((product||task.input.aiBackground)&&(task.input.aiBackground||policy.backgroundMode==='ai'||policy.backgroundMode!=='studio'&&page.image_connection_id)){
   if(!page.image_connection_id){if(task.input.aiBackground)throw new AppError(400,'Choose an image tool on this Page.');warnings.push('Connect an image model for AI-generated backdrops. Designed studio background used.');}

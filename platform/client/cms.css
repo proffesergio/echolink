@@ -30,3 +30,10 @@ a{color:#b83652}input,select,textarea{background:#fff;color:#1a1c1e;border-color
 
 /* Canonical editorial states are independent of raw delivery statuses. */
 .status.PREPARING{background:#fff0de;color:#8a541c}.status.NEED_ATTENTION,.status.FAILED{background:#fff0ec;color:#a13e2b}.status.SCHEDULED,.status.APPROVED{background:#e9f1ff;color:#315b99}.status.PUBLISHED{background:#e8f5ed;color:#287548}.status.DRAFT{background:#f0eeeb;color:#6d645c}
+/* Personal-profile bulk manual publishing selection */
+.bulk-manual-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.cms-row-select{display:flex;align-items:center;gap:6px;font-size:12px;color:#536175;white-space:nowrap;padding:0 10px}
+.cms-row-select input{width:16px;height:16px;accent-color:#ed5772}
+.cms-grid-card{position:relative}
+.cms-grid-select{position:absolute;top:8px;left:44px;z-index:4;background:#fff;border:1px solid #dbe2ec;border-radius:999px;padding:4px 10px;display:flex;gap:6px;align-items:center;font-size:12px;color:#334155}
+.cms-grid-select input{width:15px;height:15px;accent-color:#ed5772}

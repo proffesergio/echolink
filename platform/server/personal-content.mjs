@@ -146,7 +146,7 @@ export function assembleCaption(content){
  if(content.mode==='COURSE_LESSON'&&content.course_meta.lesson_number)lines.push(`Lesson ${content.course_meta.lesson_number} of ${content.course_meta.total_planned_lessons||DEFAULT_TOTAL_LESSONS}${content.course_meta.week?` • Week ${content.course_meta.week}`:''}${content.course_meta.subject?` • ${content.course_meta.subject}`:''}`,'');
  // Flowing prose paragraphs, never a numbered/bulleted list: split the
  // points into two readable paragraphs so the post reads like writing.
- const points=c.body_points.map(p=>oneLine(p).replace(/^\d+[.)]\s+/u,'')).filter(Boolean);
+ const points=c.body_points.map(p=>oneLine(p).replace(/^\d+[.)]\s+/u,'').replace(/^(Firstly|Secondly|Thirdly|Fourthly|Fifthly|Finally|First|Second|Third|Fourth|Last)[,:\s]+/iu,'')).filter(Boolean);
  const splitAt=Math.max(1,Math.ceil(points.length/2));
  lines.push(points.slice(0,splitAt).join(' '),'',points.slice(splitAt).join(' '),'',c.takeaway,'',c.cta_question,'',c.hashtags.join(' '));
  return sanitizeFacebookText(lines.join('\n'));
@@ -159,6 +159,7 @@ export function lintPersonalDraft({title,caption,mode='TECH_FIX',groundingStatus
  if(mode!=='PROMO'&&hasSalesPillPhrase(headline+'\n'+text))errors.push('Content format: sales pill "Message us for details" is blocked outside PROMO mode.');
  if(/(\*\*|__|`)/u.test(text)||/\*[^*\n]+\*/u.test(text))errors.push('Content format: raw Markdown remains in the plain-text caption.');
  if(/(\{\s*"|"\s*\}\s*\})/mu.test(text))errors.push('Content format: JSON fragments leaked into the caption text.');
+ if(/^\d+[.)]\s/mu.test(text)||/(?:^|[.!?]\s+)(Firstly|Secondly|Thirdly|Fourthly|Finally),/mu.test(text))errors.push('Content format: caption uses numbered-list scaffolding; rewrite the points as flowing prose paragraphs without enumeration.');
  const tags=hashtags||text.match(/#[\p{L}\p{M}\p{N}_]+/gu)||[];
  if(tags.length<3||tags.length>5)errors.push(`Content format: caption needs 3-5 clean hashtags; found ${tags.length}.`);
  for(const tag of String(text).match(/#\S+/gu)||[]){

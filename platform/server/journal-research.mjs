@@ -6,9 +6,21 @@ import {AppError} from './errors.mjs';
 
 const clean=value=>String(value||'').replace(/\s+/g,' ').trim();
 const audio=/\b(audio|earbuds?|headphones?|headsets?|neckbands?|noise cancel|auracast)\b/i;
+const techTitle=/\b(laptop|notebook|desktop|monitor|keyboard|mouse|printer|scanner|projector|router|wifi|wi-fi|ethernet|usb-c|usb hub|dock|charging|charger|power bank|smartphone|tablet|smartwatch|wearable|camera|drone|speaker|soundbar|mic|microphone|webcam|ssd|nvme|ram|gpu|cpu|processor|chip|semiconductor|bluetooth|earbuds?|headphones?|headsets?|audio|gadget|gaming|console|controller|ai\b|artificial intelligence|machine learning|robot|smart home|earbuds?)\b/i;
+// Technological catalog categories only (storefront category names). Everything
+// else (beauty, fashion, food, supplements, baby, home care...) is out of scope
+// for the technology blog, even when a title happens to mention a tech word.
+export const JOURNAL_TECH_CATEGORIES=new Set(['phones','computers','gadgets','smartphones','tablets','laptops','desktops & all-in-ones','monitors','components','keyboards & mice','printers & office','networking','smart watches','earbuds & headphones','speakers & audio','power banks & chargers','cases & protection','cameras & drones','smart home']);
+const nonTechCategory=/beauty|health|pharmacy|fashion|food|supplement|herbal|baby|sexual|home care|personal care|medicine/i;
+export function relevantTechProduct(product){
+ const category=String(product?.attributes?.category||'').trim().toLowerCase();
+ if(nonTechCategory.test(category))return false;
+ if(JOURNAL_TECH_CATEGORIES.has(category))return true;
+ return techTitle.test(String(product?.title||''))||audio.test(String(product?.title||''));
+}
 const excluded=/\b(hearing aids?|hearing loss|health|medical|treatment|prescription|supplements?|gambling|investments?)\b/i;
 export const journalTopicKey=topic=>createHash('sha256').update(topic.key||topic.sources.map(s=>s.url).sort().join('|')+'|'+topic.title).digest('hex');
-export const relevantJournalTopic=title=>audio.test(title)&&!excluded.test(title);
+export const relevantJournalTopic=title=>(techTitle.test(title)||audio.test(title))&&!excluded.test(title);
 export function trustedJournalURL(value,hosts){const u=publicURL(value);if(!hosts.some(h=>u.hostname===h||u.hostname.endsWith('.'+h)))throw new AppError(400,'Journal research must use the configured trusted source domains.');return u.href;}
 export async function readJournalSource(source,{hosts,send=outbound}={}){
  const url=trustedJournalURL(source.url,hosts),response=await send(url,{timeout:20000,maxBytes:700000});
@@ -28,13 +40,13 @@ export function journalPassages(source,topic,maxChars=1850){
 export async function prepareJournalResearch({plan,usedKeys=[],products=[]},{readSource=readJournalSource,feed=readFeed}={}){
  const config=plan.automation||{},used=new Set(usedKeys),hosts=config.trustedHosts||[];
  let topic=(config.topics||[]).find(t=>!used.has(journalTopicKey(t))&&relevantJournalTopic(t.title));
- if(!topic){for(const url of config.feedUrls||[]){trustedJournalURL(url,hosts);const entries=await feed({url});const entry=entries.find(e=>relevantJournalTopic(e.title)&&!used.has(journalTopicKey({key:e.url})));if(entry){topic={key:entry.url,title:entry.title,keyword:entry.title,problem:'Understand this Bluetooth audio development and its compatibility limitations before choosing equipment.',intent:'how_to',sources:[{title:entry.title,url:entry.url},...(config.referenceSources||[]).slice(0,1)]};break;}}}
+ if(!topic){for(const url of config.feedUrls||[]){trustedJournalURL(url,hosts);const entries=await feed({url});const entry=entries.find(e=>relevantJournalTopic(e.title)&&!used.has(journalTopicKey({key:e.url})));if(entry){const entryTokens=new Set(entry.title.toLowerCase().match(/[a-z]{4,}/g)||[]);const related=entries.find(e=>e.url!==entry.url&&relevantJournalTopic(e.title)&&(e.title.toLowerCase().match(/[a-z]{4,}/g)||[]).filter(token=>entryTokens.has(token)).length>=2);topic={key:entry.url,title:entry.title,keyword:entry.title,problem:'Understand this technology development, its compatibility limitations and what to check before choosing equipment.',intent:'how_to',sources:[{title:entry.title,url:entry.url},...(related?[{title:related.title,url:related.url}]:(config.referenceSources||[]).slice(0,1))]};break;}}}
  if(!topic)return null;
  const sources=[],seen=new Set();for(const source of topic.sources.slice(0,3)){const url=trustedJournalURL(source.url,hosts);if(seen.has(url))continue;seen.add(url);try{sources.push(await readSource(source,{hosts}));}catch{/* One slow/blocked official page must not kill the guide: the >=2 attributable-sources rule below still decides eligibility. */}}
  if(sources.length<2)throw new AppError(422,'Automatic journal guides need at least two attributable source pages.');
  let body=sources.map(s=>'Source: '+s.title+'\n'+journalPassages(s,topic,Math.floor(3200/sources.length))).join('\n\n');
  if(body.split(/\s+/).length<160)throw new AppError(422,'The available evidence is too thin for a complete journal guide.');
- const candidates=products.filter(p=>p.available&&relevantJournalTopic(p.title)&&p.image_url).slice(0,2);
+ const candidates=products.filter(p=>p.available&&relevantTechProduct(p)&&p.image_url).slice(0,2);
  if(!candidates.length)throw new AppError(422,'A relevant catalog image and product context are required before automatic journal writing.');
  const cards=candidates.map(p=>({id:p.external_id,title:p.title,platform:'fabrything',url:p.url,sourceUrl:p.url,image:p.image_url,imageAlt:p.title,specs:Object.fromEntries(Object.entries(p.attributes?.specifications||{}).filter(([k])=>!/price|cost|discount/i.test(k)).slice(0,4))}));
  for(const card of cards){const context='\n\nCatalog context (not a hands-on test or international shipping promise): '+card.title+'\n'+JSON.stringify(card.specs);if(body.length+context.length<=4800)body+=context;else card.specs={};}
