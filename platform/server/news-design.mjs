@@ -11,6 +11,32 @@ export function newsHeadline(post){
 export async function renderNewsCreative({post,page,photo,brandLogo,website,width,height}){
  const layers=[],pad=Math.round(width*.06),landscape=width>height,photoY=Math.round(height*(landscape?.40:.44)),photoH=height-photoY,palette=page.profile_config?.typography_config?.palette||{},ink=palette.text||'#ffffff',paper=palette.background||'#080b0d',headline=newsHeadline({...post,creative:{...post.creative,highlightColor:post.creative?.highlightColor||palette.primary}}),accent=palette.primary||'#173e43',personalEngine=post.seo?.contentEngine?.version==='personal_v1'?post.seo.contentEngine:null;
  const svg=(body,w=width,h=height,left=0,top=0)=>layers.push({input:Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`),left,top});
+ const typographyText=async(text,{width:tw,height:th,size=24,color='#111827',weight='normal',page:pg=page}={})=>sharp({text:{text:`<span foreground="${color}" weight="${weight}">${escape(text)}</span>`,...fontOptions(pg,'body',size),width:tw,rgba:true,wrap:'word-char',spacing:6}}).resize({width:tw,height:th,fit:'inside',withoutEnlargement:true}).png().toBuffer();
+ if(personalEngine?.discovery){
+  // Personal cover story: full-bleed source photo, truthful source card and a
+  // highlighted headline — the editorial-card pattern readers already know,
+  // without fabricated social posts, logos or faces.
+  const coverCategory=categoryLabel(post.seo?.contentEngine?.discovery?.category||post.seo?.category||'general',personalEngine.language==='en'?'English':page.language);
+  const coverDate=new Intl.DateTimeFormat(personalEngine.language==='en'?'en-GB':'bn-BD',{timeZone:page.timezone||'Asia/Dhaka',day:'numeric',month:'short',year:'numeric'}).format(new Date(post.created_at||Date.now()));
+  if(photo)layers.push({input:await sharp(photo,{limitInputPixels:40000000}).rotate().resize(width,height,{fit:'cover'}).png().toBuffer(),left:0,top:0});
+  else svg(`<defs><radialGradient id="coverbg" cx="75%" cy="25%" r="95%"><stop stop-color="#274b57"/><stop offset=".55" stop-color="#14252d"/><stop offset="1" stop-color="#080b0d"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#coverbg)"/>`);
+  svg(`<defs><linearGradient id="coverfade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#080b0d" stop-opacity=".38"/><stop offset=".38" stop-color="#080b0d" stop-opacity=".05"/><stop offset=".62" stop-color="#080b0d" stop-opacity=".45"/><stop offset="1" stop-color="#080b0d" stop-opacity=".92"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#coverfade)"/>`);
+  const coverName=await sharp({text:{text:`<span foreground="#9fb3ba" weight="bold">${escape(page.brand?.name||page.name)}</span>`,...fontOptions(page,'body',26,'Segoe UI'),width:Math.round(width*.4),rgba:true}}).png().toBuffer();layers.push({input:coverName,left:pad,top:36});
+  const metaText=await sharp({text:{text:`<span foreground="#d7dee2">${escape(coverDate)}\n${escape(coverCategory)}</span>`,...fontOptions(page,'body',22),width:Math.round(width*.4),align:'right',spacing:8,rgba:true}}).png().toBuffer(),mm2=await sharp(metaText).metadata();layers.push({input:metaText,left:width-pad-mm2.width,top:36});
+  const sourceTitle=String(post.seo?.contentEngine?.discovery?.sourceTitle||post.title||'').trim();
+  let sourceHost='';try{sourceHost=new URL(post.source_url||'').hostname.replace(/^www\./,'');}catch{sourceHost=String(post.seo?.contentEngine?.discovery?.feedName||'');}
+  if(sourceTitle){
+   const cardW=Math.round(width*.44),cardH=Math.round(height*.20),cardX=width-pad-cardW,cardY=Math.round(height*.30);
+   svg(`<rect x="${cardX}" y="${cardY}" width="${cardW}" height="${cardH}" rx="18" fill="#ffffff" opacity=".96"/>`,cardW,cardH,0,0);
+   layers[layers.length-1]={input:Buffer.from(`<svg width="${cardW}" height="${cardH}"><rect width="100%" height="100%" rx="18" fill="#ffffff" opacity=".96"/></svg>`),left:cardX,top:cardY};
+   if(sourceHost)layers.push({input:await typographyText(sourceHost,{width:cardW-48,height:32,size:22,color:'#111827',weight:'bold',page}),left:cardX+24,top:cardY+18});
+   layers.push({input:await typographyText(sourceTitle,{width:cardW-48,height:cardH-70,size:25,color:'#1f2937',page}),left:cardX+24,top:cardY+52});
+  }
+  const coverHeadline=await sharp({text:{text:`<span foreground="#ffffff" weight="bold">${headline.markup}</span>`,...fontOptions(page,'headline',56),width:width-pad*2,rgba:true,spacing:10,wrap:'word-char'}}).resize({width:width-pad*2,height:Math.round(height*.26),fit:'inside',withoutEnlargement:true}).png().toBuffer(),chm=await sharp(coverHeadline).metadata();
+  layers.push({input:coverHeadline,left:pad,top:height-Math.round(height*.30)-chm.height});
+  svg(`<rect width="${width}" height="8" fill="${accent}"/>`,width,8,0,height-8);
+  return {bytes:await sharp({create:{width,height,channels:3,background:paper}}).composite(layers).jpeg({quality:94}).toBuffer(),width,height,sourcePhotoUsed:!!photo,brandLogoUsed:false,designVersion:'personal-cover-v1',headlineHighlight:headline.highlight,headlineColor:headline.color,visibleText:[headline.title,coverCategory,sourceTitle].filter(Boolean)};
+ }
  svg(`<rect width="100%" height="100%" fill="${paper}"/>`);
  if(photo)layers.push({input:await sharp(photo,{limitInputPixels:40000000}).rotate().resize(width,photoH,{fit:'cover'}).png().toBuffer(),left:0,top:photoY});
  svg(`<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${paper}"/><stop offset=".32" stop-color="${paper}" stop-opacity=".15"/><stop offset=".68" stop-color="${paper}" stop-opacity="0"/><stop offset="1" stop-color="${paper}" stop-opacity=".78"/></linearGradient></defs><rect width="${width}" height="${photoH}" fill="url(#shade)"/>`,width,photoH,0,photoY);

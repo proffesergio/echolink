@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
-import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage,canAutoPublishPersonalPost,estimateTokens} from '../server/personal-content.mjs';
+import {sanitizeFacebookText,normalizeHashtags,parsePersonalContent,assembleCaption,lintPersonalDraft,generatePersonalContent,nextCourseLesson,courseLevelForLesson,personalNewsRelevance,pickPersonalNewsStory,personalContentPrompt,personalSystemPrompt,PERSONAL_TOPIC_PILLARS,inferPersonalLanguage,canAutoPublishPersonalPost,estimateTokens,planPersonalCategory,personalCategoryForArticle,islamicReferenceForIndex} from '../server/personal-content.mjs';
 import {captionLanguageWarnings} from '../server/caption-generation.mjs';
 import {relevantJournalTopic,relevantTechProduct} from '../server/journal-research.mjs';
 import {stripMarkdownEmphasis,isPlaceholderTitle} from '../server/public-copy.mjs';
@@ -149,7 +149,7 @@ test('personal tech-news discovery posts use the NobleSeek news card without a w
  const photo=await sharp({create:{width:800,height:600,channels:3,background:'#33535e'}}).png().toBuffer();
  const post={title:'AI on Edge Devices Now',caption:'AI now runs on your phone or laptop — no internet needed',type:'image',created_at:new Date().toISOString(),creative:{ratio:'1:1',style:'editorial',sourceImage:'https://example.com/photo.jpg'},seo:{category:'technology',contentEngine:{version:'personal_v1',mode:'TECH_FIX',language:'en',discovery:{sourceTitle:'Edge AI story',category:'technology'}}}};
  const image=await renderCreative({page:{name:'Hossain Billal',brand:{name:'Hossain Billal'},language:'Bilingual-Mix',timezone:'Asia/Dhaka'},post,sourcePhoto:photo});
- assert.equal(image.designVersion,'studio-v8');
+ assert.equal(image.designVersion,'personal-cover-v1');
  assert(image.visibleText.includes('AI on Edge Devices Now'));
  assert(!image.visibleText.some(t=>/Tech Update|টেক আপডেট/u.test(t)));
  assert(image.visibleText.includes('Technology'));
@@ -177,6 +177,13 @@ test('tiny body points are dropped instead of failing structured validation',()=
  assert.deepEqual(parsed.caption.body_points,['Back up files first.','Remove startup apps.']);
 });
 
+test('category label follows actual content when the model drifts from the assignment',async()=>{
+ const assignment={slug:'modern-tech',label:'Modern Technologies & Today in Tech',mode:'TECH_FIX'};
+ const result=await generatePersonalContent({page,post:{title:'',body:'topic',type:'image',creative:{ratio:'1:1'}},connection:{config:{contextTokens:8192}},secret:{},categoryAssignment:assignment},{complete:async()=>JSON.stringify({...valid,post_title:'AI Agent Debugging Tips',caption:{...valid.caption,hook:'Debugging agents step by step.',body_points:['Agent logs reveal decisions.','Agent tools need guardrails.','Agent tests catch loops.']}})});
+ assert.equal(result.contentEngine.category.slug,'ai-agents');
+ assert(result.warnings.some(w=>/drifted from assigned modern-tech/u.test(w)));
+});
+
 test('Islamic posts use the light quote photocard with reference and no CSE/Tech text',async()=>{
  const image=await renderCreative({page:{name:'Hossain Billal',brand:{name:'Hossain Billal'}},post:{title:'Hope after hardship',caption:'quote',creative:{ratio:'1:1',headline:'Do not lose heart'},seo:{contentEngine:{version:'personal_v1',mode:'QURAN_SCIENCE',language:'bn',imageSpec:{...valid.image_spec,headline_overlay:'Do not lose heart',reference_overlay:'Surah Al-Imran 3:139'}}}}});
  assert.equal(image.designVersion,'personal-islamic-v1');
@@ -200,8 +207,8 @@ test('discovery prompts are trimmed to fit a 4096-token context with a capped ou
  let seenPrompt='',seenConnection=null;
  const result=await generatePersonalContent({page,post:{title:'',body:'Analyse this technology news story. '+'খবর '.repeat(800),type:'image',source_url:'https://example.com/edge-ai',creative:{ratio:'1:1'},seo:{research:{sources:[hugeSource,{...hugeSource,url:'https://example.com/second'}]}}},connection:{config:{contextTokens:4096,maxOutputTokens:1800}},secret:{}},{complete:async(connection,secret,prompt)=>{seenConnection=connection;seenPrompt=prompt;return JSON.stringify({...valid,grounding_status:'verified',source_url:'https://example.com/edge-ai'});}});
  assert.equal(result.title,'Fix a slow laptop safely');
- assert(seenConnection.config.maxOutputTokens<=1000,'output must be capped for the JSON contract');
- const budget=4096-Math.min(1800,1000)-256;
+ assert(seenConnection.config.maxOutputTokens<=1200,'output must be capped for the JSON contract');
+ const budget=4096-Math.min(1800,1200)-256;
  assert(estimateTokens(seenPrompt)<=budget+400,`prompt estimate ${estimateTokens(seenPrompt)} exceeds budget ${budget}`);
  assert(seenPrompt.length<9000);
 });
@@ -210,6 +217,37 @@ test('AVIF source photos from news feeds are accepted as raster images',()=>{
  const avif=Buffer.concat([Buffer.from([0,0,0,24]),Buffer.from('ftypavif')]);
  assert.equal(rasterImage(avif),true);
  assert.equal(rasterImage(Buffer.from('not an image')),false);
+});
+
+test('category rotation avoids repeating the last category and breaks AI-agent dominance',()=>{
+ assert.equal(planPersonalCategory([]).slug,'modern-tech');
+ assert.equal(planPersonalCategory(['modern-tech']).slug,'ai-tools');
+ assert.equal(planPersonalCategory(['modern-tech','ai-tools','tips-tricks']).slug,'problem-solving');
+ const manyAgents=Array(12).fill('ai-agents');
+ assert.notEqual(planPersonalCategory(manyAgents).slug,'ai-agents');
+ assert.equal(personalCategoryForArticle({title:'New chip makes phones faster',body:''}).slug,'modern-tech');
+ assert.equal(personalCategoryForArticle({title:'Low-cost startup hits record sales',body:''}).slug,'entrepreneurship');
+ assert.equal(personalCategoryForArticle({title:'Mosque announces Quran study circle',body:''}).slug,'islamic');
+});
+
+test('Islamic assignment supplies a verified reference and forces QURAN_SCIENCE mode',async()=>{
+ let seenPrompt='';
+ const categoryAssignment={slug:'islamic',label:'Faith & Reflection',mode:'QURAN_SCIENCE',reference:islamicReferenceForIndex(0)};
+ const result=await generatePersonalContent({page,post:{title:'',body:'Write a reflection on patience',type:'image',creative:{ratio:'1:1'}},connection:{config:{contextTokens:8192}},secret:{},categoryAssignment},{complete:async(conn,secret,prompt)=>{seenPrompt=prompt;return JSON.stringify({...valid,mode:'TECH_FIX',grounding_status:'general_tech',image_spec:{...valid.image_spec,reference_overlay:''}});}});
+ assert.match(seenPrompt,/Category assignment \(use exactly\): Faith & Reflection/u);
+ assert.match(seenPrompt,/VERIFIED_REFERENCE supplied/u);
+ assert.equal(result.contentEngine.category.slug,'islamic');
+ assert.equal(result.contentEngine.mode,'QURAN_SCIENCE');
+ assert.equal(result.structured.image_spec.reference_overlay,'Surah Ash-Sharh 94:6');
+});
+
+test('personal discovery photocards use the cover style with a source card and no pill text',async()=>{
+ const photo=await sharp({create:{width:1000,height:800,channels:3,background:'#264653'}}).png().toBuffer();
+ const post={title:'Edge AI chips reach phones',caption:'x',type:'image',created_at:new Date().toISOString(),creative:{ratio:'1:1'},seo:{category:'technology',contentEngine:{version:'personal_v1',mode:'TECH_FIX',language:'en',discovery:{sourceTitle:'Edge AI chip launch',category:'technology',feedName:'The Verge'}},research:{sources:[{title:'Edge AI chip launch',url:'https://www.theverge.com/example'}]}}};
+ const image=await renderCreative({page:{name:'Hossain Billal',brand:{name:'Hossain Billal'},language:'Bilingual-Mix',timezone:'Asia/Dhaka'},post,sourcePhoto:photo});
+ assert.equal(image.designVersion,'personal-cover-v1');
+ assert(image.visibleText.includes('Edge AI chips reach phones'));
+ assert(!image.visibleText.some(t=>/Tech Update|টেক আপডেট/u.test(t)));
 });
 
 test('text-only fallback drafts may be approved without a photocard asset',()=>{

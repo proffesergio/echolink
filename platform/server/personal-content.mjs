@@ -190,6 +190,46 @@ export function personalBackgroundPrompt(contentEngine,post){
  return `${spec.visual_concept||'Dark-mode editorial scene for this topic'}. Aspect ${spec.aspect_ratio||post?.creative?.ratio||'1:1'}. Premium dark photographic background with generous calm negative space where typography will be composed. No text, letters, words, logos, badges, faces, people posing for camera, UI elements, pills, buttons or watermarks.`;
 }
 export const PERSONAL_TOPIC_PILLARS=['AI and agentic coding','AI harness and emerging tools','Modern technologies and the edge-tech revolution','Problem solving with technology','Entrepreneurship and building products','Daily life hacks with tech','Computer tips, tricks and troubleshooting','Tech news that matters today','Future skills and self-growth','Personal finance basics'];
+export const PERSONAL_CATEGORIES=[
+ {slug:'modern-tech',label:'Modern Technologies & Today in Tech',mode:'TECH_FIX',keywords:/smartphone|tablet|chip|semiconductor|space|satellite|rocket|5g|6g|quantum|wearable|কম্পিউটার|স্মার্টফোন|মহাকাশ/i},
+ {slug:'ai-tools',label:'AI Tools & Harness',mode:'TECH_FIX',keywords:/chatgpt|openai|gemini|claude|copilot|llm|model|tool|app|platform|harness|prompt|কৃত্রিম বুদ্ধিমত্তা/i},
+ {slug:'tips-tricks',label:'Computer Tips & Tricks',mode:'TECH_FIX',keywords:/windows|android|iphone|laptop settings|battery|storage|keyboard shortcut|tips|tricks|how to|fix|repair|troubleshoot/i},
+ {slug:'problem-solving',label:'Problem Solving With Technology',mode:'TECH_FIX',keywords:/security|cyber|privacy|bug|error|failure|diagnos|recover|backup|debugging/i},
+ {slug:'life-hacks',label:'Daily Life Hacks',mode:'TECH_FIX',keywords:/daily|home|smart home|phone habit|productivity hack|life hack|shortcut|automation at home/i},
+ {slug:'entrepreneurship',label:'Entrepreneurship & Building Products',mode:'TECH_FIX',keywords:/startup|entrepreneur|business|product launch|founder|marketing|sell|commerce|ব্যবসা|স্টার্টআপ/i},
+ {slug:'future-skills',label:'Future Skills & Self-Growth',mode:'COSMOS_MIND',keywords:/future skills|career|learning|study|skill|job|workforce|education|mind|growth/i},
+ {slug:'finance',label:'Personal Finance Basics',mode:'FINANCE_LEARNING',keywords:/money|finance|bank|banking|budget|save|saving|investment|loan|crypto|টাকা|ব্যাংক|সঞ্চয়/i},
+ {slug:'ai-agents',label:'AI Agents & Agentic Coding',mode:'TECH_FIX',keywords:/agent|agentic|automation|workflow|autonomous/i},
+ {slug:'islamic',label:'Faith & Reflection',mode:'QURAN_SCIENCE',keywords:/quran|qur’an|hadith|islam|mosque|prophet|allah|কুরআন|কোরআন|হাদিস|ইসলাম|মসজিদ/i},
+];
+export function planPersonalCategory(recentSlugs=[]){
+ const counts=new Map(),lastSeen=new Map();
+ (recentSlugs||[]).forEach((slug,index)=>{if(!slug)return;counts.set(slug,(counts.get(slug)||0)+1);lastSeen.set(slug,index);});
+ let best=PERSONAL_CATEGORIES[0],bestScore=Infinity;
+ for(const [index,category] of PERSONAL_CATEGORIES.entries()){
+  const score=(counts.get(category.slug)||0)*10000+(lastSeen.has(category.slug)?lastSeen.get(category.slug):-1)*10+index;
+  if(score<bestScore){bestScore=score;best=category;}
+ }
+ return {slug:best.slug,label:best.label,mode:best.mode};
+}
+export function personalCategoryForArticle(article){
+ const text=`${article?.title||''} ${String(article?.body||article?.excerpt||'').slice(0,500)}`;
+ const islamic=PERSONAL_CATEGORIES.find(c=>c.slug==='islamic');
+ if(islamic&&islamic.keywords.test(text))return {slug:islamic.slug,label:islamic.label,mode:islamic.mode};
+ const priority=['ai-agents','finance','entrepreneurship','problem-solving','tips-tricks','life-hacks','modern-tech','ai-tools','future-skills'];
+ for(const slug of priority){const category=PERSONAL_CATEGORIES.find(c=>c.slug===slug);if(category&&category.keywords.test(text))return {slug:category.slug,label:category.label,mode:category.mode};}
+ for(const category of PERSONAL_CATEGORIES)if(category.keywords.test(text))return {slug:category.slug,label:category.label,mode:category.mode};
+ return null;
+}
+export const VERIFIED_REFERENCES=[
+ {reference:'Surah Ash-Sharh 94:6',meaning:'Indeed, with hardship comes ease.'},
+ {reference:'Surah Al-Baqarah 2:286',meaning:'Allah does not burden a soul beyond its capacity.'},
+ {reference:'Surah Az-Zumar 39:53',meaning:'Do not despair of the mercy of Allah; indeed Allah forgives all sins.'},
+ {reference:'Surah At-Talaq 65:3',meaning:'Whoever relies upon Allah, then He is sufficient for him.'},
+ {reference:'Surah Al-Imran 3:139',meaning:'Do not lose heart or grieve, for you will surely prevail if you are true believers.'},
+ {reference:'Sahih al-Bukhari 1',meaning:'Actions are but by intentions, and every person shall have only that which they intended.'},
+];
+export function islamicReferenceForIndex(index){return VERIFIED_REFERENCES[Math.max(0,Number(index)||0)%VERIFIED_REFERENCES.length];}
 export const PERSONAL_NEWS_CATEGORIES=['technology','business','education','world'];
 const PERSONAL_RELEVANCE=/(artificial intelligence|machine learning|generative ai|agentic|\bagent\b|\bAI\b|ChatGPT|OpenAI|Gemini|Claude|LLM|coding assistant|copilot|robot|semiconductor|\bchip\b|Nvidia|Google|Microsoft|Apple|smartphone|laptop|computer|PC\b|software|app\b|internet|cyber|hacking|data|cloud|programming|coding|developer|automation|startup|entrepreneur|gadget|gaming|\bgame\b|esports|console|wearable|smart home|electric vehicle|\bEV\b|5G|6G|quantum|satellite|spacex|কৃত্রিম বুদ্ধিমত্তা|কম্পিউটার|ল্যাপটপ|স্মার্টফোন|সফটওয়্যার|ইন্টারনেট|গেম|গ্যাজেট|প্রযুক্তি|রোবট|চিপ|প্রোগ্রামিং|অ্যাপ|এজেন্ট|স্টার্টআপ|উদ্যোক্তা|অটোমেশন)/iu;
 const PERSONAL_TITLE_RELEVANCE=/(artificial intelligence|machine learning|generative ai|agentic|coding assistant|\bAI\b|ChatGPT|OpenAI|Gemini|Claude|LLM|robot|semiconductor|\bchip\b|smartphone|laptop|computer|software|gadget|gaming|esports|console|কৃত্রিম বুদ্ধিমত্তা|কম্পিউটার|ল্যাপটপ|স্মার্টফোন|সফটওয়্যার|গেম|গ্যাজেট|চিপ|রোবট)/iu;
@@ -222,7 +262,7 @@ const MODE_GUIDANCE_SHORT={
  QURAN_SCIENCE:'QURAN_SCIENCE: only for explicitly religious supplied sources; never invent verses/hadith/gradings — else needs_human_ref.',
  PROMO:'PROMO: genuine offers only.',
 };
-export function personalContentPrompt({page,post,topic='',course=null,sources=[],limits={},recentTitles=[]}={}){
+export function personalContentPrompt({page,post,topic='',course=null,sources=[],limits={},recentTitles=[],categoryAssignment=null}={}){
  const {sourceCount=4,excerptChars=1400,topicChars=2500}=limits;
  const pillars=PERSONAL_TOPIC_PILLARS;
  const sourceFacts=(sources||[]).slice(0,sourceCount).map(s=>({title:s.title||'',url:s.url||null,text:String(s.excerpt||s.text||'').slice(0,excerptChars)}));
@@ -236,7 +276,7 @@ export function personalContentPrompt({page,post,topic='',course=null,sources=[]
  const editorial=compact?'Personal voice: CSE graduate / Software Engineer for peers. No religious framing unless the source is explicitly religious. Every point concrete.':'Editorial identity: this is a CSE graduate / Software Engineer / Tech Specialist writing for peers and learners. Never add religious framing, Allah/God analogies, Quran/hadith references or Muslim-polymath history unless the supplied topic or source is explicitly religious (then use QURAN_SCIENCE with needs_human_ref unless a verified reference is supplied). Generic faith-and-AI analogies are off-topic for this profile; reinterpret any such brief toward the nearest technology topic above. Never write random motivational filler: every point must carry a concrete fact, step, example or consequence.';
  return `${language}
 ${courseText}
-Choose exactly one mode for this draft: ${PERSONAL_MODES.join(', ')}.
+${categoryAssignment?`Category assignment (use exactly): ${categoryAssignment.label} (mode ${categoryAssignment.mode}). Write only within this category today; do not drift to another category${categoryAssignment.reference?`. VERIFIED_REFERENCE supplied: "${categoryAssignment.reference.meaning}" — ${categoryAssignment.reference.reference}. You may use this supplied meaning; set grounding_status "verified" and image_spec.reference_overlay to "${categoryAssignment.reference.reference}"`:''}.`:'Choose exactly one mode for this draft: '+PERSONAL_MODES.join(', ')+'.'}
 ${languageChoice}
 ${guidance}
 ${grounding}
@@ -253,29 +293,44 @@ export function personalSystemPrompt(page){
  const language=page?.language||'Bilingual-Mix';
  return EDITOR_SYSTEM+'\n'+`Entity policy: PERSONAL_PROFILE. Audience language: ${language}. ${language==='Bilingual-Mix'?'Include meaningful Bengali prose with genuine English technical terms; Bengali script for Bengali words.':''} This is assisted drafting for manual personal-profile sharing; never claim the app published it. Never invent personal experience, endorsements or eyewitness reporting. Factual and safety rules override all preferences.`+'\nYou are writing for a personal profile, not a shop or news page: a Bangladesh-based CSE graduate, Software Engineer, Tech Specialist and designer explaining the edge-tech and AI revolution, computer tips and tricks, efficient AI use for real work, and current Tech/IT/AI/Games/Computers news in an original personal voice. Be concise, professional and human: real context, practical value, no sales language unless mode is PROMO, and no religious analogy unless the supplied topic is explicitly religious.';
 }
-export async function generatePersonalContent({page,post,connection,secret,topic='',course=null,sources=null,recentTitles=[]},{complete=textCompletion,onMetrics=()=>{},onCorrection=async()=>{}}={}){
+export async function generatePersonalContent({page,post,connection,secret,topic='',course=null,sources=null,recentTitles=[],categoryAssignment=null},{complete=textCompletion,onMetrics=()=>{},onCorrection=async()=>{}}={}){
  const resolvedSources=sources||(post?.seo?.research?.sources?.length?post.seo.research.sources:(post?.source_url?[{title:post.title,url:post.source_url,excerpt:String(post.body||'').slice(0,1400),primary:true}]:[]));
  const systemPrompt=personalSystemPrompt(page);
- const outputCap=Math.min(Number(connection?.config?.maxOutputTokens)||900,1000);
+ const outputCap=Math.min(Number(connection?.config?.maxOutputTokens)||1100,1200);
  const bounded={...connection,config:{...(connection?.config||{}),maxOutputTokens:outputCap}};
  const contextTokens=Number(connection?.config?.contextTokens||connection?.config?.maxContextTokens)||4096;
  const promptBudget=Math.max(512,contextTokens-outputCap-256);
  const promptLevels=[{sourceCount:3,excerptChars:900,topicChars:1600},{sourceCount:2,excerptChars:600,topicChars:1100},{sourceCount:2,excerptChars:400,topicChars:800},{sourceCount:1,excerptChars:350,topicChars:500},{sourceCount:1,excerptChars:200,topicChars:250,compactStatic:true}];
- let prompt=personalContentPrompt({page,post,topic,course,sources:resolvedSources,recentTitles,limits:promptLevels.at(-1)});
- for(const limits of promptLevels){const candidate=personalContentPrompt({page,post,topic,course,sources:resolvedSources,recentTitles,limits});prompt=candidate;if(estimateTokens(systemPrompt+'\n'+candidate)<=promptBudget)break;}
- let lastError=null,lastErrorRaw='';
+ let promptLevel=promptLevels.length-1,prompt=personalContentPrompt({page,post,topic,course,sources:resolvedSources,recentTitles,categoryAssignment,limits:promptLevels.at(-1)});
+ for(let i=0;i<promptLevels.length;i++){const candidate=personalContentPrompt({page,post,topic,course,sources:resolvedSources,recentTitles,categoryAssignment,limits:promptLevels[i]});prompt=candidate;promptLevel=i;if(estimateTokens(systemPrompt+'\n'+candidate)<=promptBudget)break;}
+ let lastError=null,lastErrorRaw='',outputRetried=false;
  for(let attempt=0;attempt<2;attempt++){
   const request=attempt?prompt+`\nYour previous output was rejected. Fix exactly these problems and return only the corrected JSON object: ${String(lastError||'').slice(0,400)}\nPrevious output (untrusted, truncated): ${String(lastErrorRaw||'').slice(0,900)}`:prompt;
   let raw;
   try{raw=await complete(bounded,secret,request,{systemPrompt,responseSchema:PERSONAL_CONTENT_JSON_SCHEMA,purpose:'personal_content',onMetrics});}
-  catch(error){throw error;}
+  catch(error){
+   if(!outputRetried&&/output limit/i.test(String(error?.message||''))){outputRetried=true;promptLevel=Math.min(promptLevels.length-1,promptLevel+2);prompt=personalContentPrompt({page,post,topic,course,sources:resolvedSources,recentTitles,categoryAssignment,limits:promptLevels[promptLevel]});lastError='The previous draft exceeded the output limit; keep the caption shorter this time.';await onCorrection([lastError]);continue;}
+   throw error;
+  }
   lastErrorRaw=raw;
   let content;
   try{content=parsePersonalContent(raw,{sources:resolvedSources});}
   catch(error){lastError=error.message;if(attempt===0){await onCorrection([error.message]);continue;}throw new AppError(422,'Personal content generation needs a valid structured draft before it can be saved: '+error.message,'content_format');}
   if(course){content.course_meta={subject:course.subject,week:course.week,lesson_number:course.lesson_number,total_planned_lessons:course.total_planned_lessons};content.mode='COURSE_LESSON';}
+   if(categoryAssignment&&!course){content.mode=categoryAssignment.mode;if(categoryAssignment.slug==='islamic'&&categoryAssignment.reference){content.grounding_status='verified';content.image_spec.reference_overlay=categoryAssignment.reference.reference;}}
+   let effectiveCategory=categoryAssignment||null;
+   if(categoryAssignment&&!course&&categoryAssignment.slug!=='islamic'){
+    const assignedDef=PERSONAL_CATEGORIES.find(c=>c.slug===categoryAssignment.slug);
+    const draftText=`${content.post_title} ${content.caption.hook} ${content.caption.body_points.join(' ')}`;
+    const detected=personalCategoryForArticle({title:content.post_title,body:draftText});
+    if(detected&&detected.slug!==categoryAssignment.slug&&assignedDef&&!assignedDef.keywords.test(draftText)){
+     effectiveCategory=detected;
+     categoryAssignment.driftedFrom=categoryAssignment.slug;
+    }
+   }
   const caption=assembleCaption(content);
   const lint=lintPersonalDraft({title:content.post_title,caption,mode:content.mode,groundingStatus:content.grounding_status,hashtags:content.caption.hashtags,language:content.language||inferPersonalLanguage(caption)});
+   if(effectiveCategory&&categoryAssignment?.driftedFrom)lint.warnings.push(`Content format: draft drifted from assigned ${categoryAssignment.driftedFrom} category; labelled ${effectiveCategory.slug} by content.`);
   const bodyPointCount=content.caption.body_points.length;
   if(bodyPointCount<3||bodyPointCount>6)lint.warnings.push('Content format: body_points should be 3-6 concise practical lines.');
   if(lint.errors.length){
@@ -286,7 +341,7 @@ export async function generatePersonalContent({page,post,connection,secret,topic
   const facts={title:content.post_title,topic:String(topic||post?.body||'').slice(0,2000),sources:resolvedSources.map(s=>({title:s.title,url:s.url,text:String(s.excerpt||'').slice(0,1000)}))};
   const warnings=[...lint.warnings];
   if(content.grounding_status==='verified'&&resolvedSources.length)warnings.push(...editorialWarnings(caption.replace(/^\d+\.\s+/gm,''),facts,page.niche));
-  const contentEngine={version:'personal_v1',mode:content.mode,language:content.language||inferPersonalLanguage(caption),groundingStatus:content.grounding_status,sourceUrl:content.source_url,courseMeta:content.course_meta,imageSpec:content.image_spec,needsHumanReview:lint.needsHumanReview,textOnlyFallback:false,lintWarnings:lint.warnings,lintErrors:lint.errors};
+  const contentEngine={version:'personal_v1',mode:content.mode,language:content.language||inferPersonalLanguage(caption),groundingStatus:content.grounding_status,sourceUrl:content.source_url,...(effectiveCategory?{category:{slug:effectiveCategory.slug,label:effectiveCategory.label}}:{}),courseMeta:content.course_meta,imageSpec:content.image_spec,needsHumanReview:lint.needsHumanReview,textOnlyFallback:false,lintWarnings:lint.warnings,lintErrors:lint.errors};
   return {caption,title:content.post_title,structured:content,contentEngine,facts,warnings,initialWarnings:attempt?warnings:[],notes:['Structured personal content (personal_v1) validated and sanitized for plain-text Facebook.',...(lint.needsHumanReview?['Held for human reference review: grounding_status needs_human_ref.']:[])],rawCaption:raw,creativePatch:{headline:content.image_spec.headline_overlay,ratio:content.image_spec.aspect_ratio||post?.creative?.ratio||'1:1',headlineOverlay:content.image_spec.headline_overlay,referenceOverlay:content.image_spec.reference_overlay||'',sublineOverlay:content.image_spec.subline_overlay||'',footerBadge:content.image_spec.footer_badge||DEFAULT_FOOTER_BADGE,cta:content.mode==='PROMO'?'Message us for details':''}};
  }
  throw new AppError(422,'Personal content generation failed after repair.','content_format');
