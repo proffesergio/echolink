@@ -2,9 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac,createHash} from 'node:crypto';
 import {journalSchema,journalHash,journalSourceHash,journalSignature,publishJournal,generateJournalArticle,journalDraftFromProse,journalProductScopeWarnings,journalProseWarnings,journalText} from '../server/journal.mjs';
+import {prepareJournalResearch} from '../server/journal-research.mjs';
 const w='11111111-1111-4111-8111-111111111111',p='22222222-2222-4222-8222-222222222222',postId='33333333-3333-4333-8333-333333333333';
 const fixture=()=>({version:'fabrything-journal-v1',sourceKey:[w,p,postId].join(':'),workspaceId:w,pageId:p,title:'Choose a compatible accessory',slug:'compatible-accessory',excerpt:'Check the manual before ordering.',seoTitle:'Accessory compatibility',seoDescription:'How to check a connector.',keyword:'compatible connector',problem:'Avoid an incompatible connector',audience:'Shoppers',intent:'buying_guide',clusterSlug:'accessories',tags:['accessories'],sources:[{title:'Manual',url:'https://example.com/manual'}],products:[],blocks:[{type:'heading',text:'Check the manual'},{type:'paragraph',text:'Read the supplied connector documentation before choosing an accessory.'},{type:'image',alt:'Connector dimensions in the manual',width:1200,height:675}],editorial:{reviewed:true},publish:true});
 const secret='test-only-'.repeat(5),connection={config:{url:'https://www.fabrything.com'},secret:{apiKey:secret}},site={url:'https://www.fabrything.com'};
+test('journal research falls back to one readable source instead of failing the guide',async()=>{
+ const plan={automation:{topics:[],feedUrls:['https://www.theverge.com/rss/index.xml'],trustedHosts:['theverge.com','support.microsoft.com'],referenceSources:[{title:'Reference',url:'https://support.microsoft.com/reference'}]}};
+ const products=[{available:true,title:'Wireless mechanical keyboard',url:'https://www.fabrything.com/product/keyboard',image_url:'https://media.fabrything.com/keyboard.jpg',external_id:'kb-1',attributes:{category:'Keyboards & Mice',specifications:{layout:'75%'}}},{available:true,title:'Vitamin C face wash',url:'https://www.fabrything.com/product/wash',image_url:'https://media.fabrything.com/wash.jpg',external_id:'wash-1',attributes:{category:'Beauty & Health',specifications:{}}}];
+ const paragraphs=Array.from({length:8},(_,i)=>`This detailed technology passage number ${i} explains compatibility requirements, limitations and settings that buyers should check carefully before choosing equipment for their laptop setup today. It also covers driver updates, battery expectations, warranty handling and support channels in practical detail.`);
+ const result=await prepareJournalResearch({plan,usedKeys:[],products},{feed:async()=>[{title:'New laptop chip speeds local AI',url:'https://www.theverge.com/chip-news',body:'x'}],readSource:async(source)=>{if(source.url.includes('theverge'))return {title:source.title,url:new URL(source.url).href,paragraphs};throw new Error('blocked');}});
+ assert(result);
+ assert.equal(result.research.sourceCount,1);
+ assert.equal(result.brief.products[0].id,'kb-1');
+});
+
 test('plain local prose becomes a structured guide without model-generated layout or links',()=>{
  const raw='Check the documented device requirements before buying an accessory.\n\nThe official documentation explains which settings indicate support.\n\nManufacturer qualifications and possible updates remain important when deciding.\n\nConfirm support with the manufacturer before purchasing.';
  const draft=journalDraftFromProse(raw,{keyword:'audio compatibility'});

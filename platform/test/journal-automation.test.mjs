@@ -34,7 +34,8 @@ test('research stays in the chosen topical domain, keeps limitations and never i
  assert.equal(relevantJournalTopic('Bluetooth headphones for calls'),true);
  assert.equal(relevantJournalTopic('Bluetooth hearing aid medical treatment'),false);
  assert.equal(relevantJournalTopic('Bluetooth throughput for connected health'),false);
- await assert.rejects(prepareJournalResearch({plan:{automation:{...plan.automation,topics:[{...topic,sources:[source,source]}]}},products:[product]},{readSource}),/at least two/);
+ const singleSource=await prepareJournalResearch({plan:{automation:{...plan.automation,topics:[{...topic,sources:[source,source]}]}},products:[product]},{readSource:async s=>({...s,paragraphs:Array.from({length:6},(_,i)=>'Bluetooth headphones compatibility depends on the supported audio profiles and both devices. Check the manufacturer documentation before choosing an accessory carefully today. Features are not supported on every device and limitations apply. This is source paragraph '+i+' with additional documented detail.')})});
+  assert.equal(singleSource.research.sourceCount,1);
  const result=await prepareJournalResearch({plan,products:[product,{...product,title:'Prescription medicine'}]},{readSource});
  assert.equal(result.brief.products.length,1);assert.equal(result.brief.products[0].url,product.url);assert(!('Price' in result.brief.products[0].specs));
  assert(result.body.includes('not supported on every device'));assert(result.body.length<=4800);assert.equal(result.brief.intent,'buying_guide');assert.equal(result.research.sourceCount,2);

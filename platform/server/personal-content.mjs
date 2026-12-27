@@ -202,6 +202,18 @@ export const PERSONAL_CATEGORIES=[
  {slug:'ai-agents',label:'AI Agents & Agentic Coding',mode:'TECH_FIX',keywords:/agent|agentic|automation|workflow|autonomous/i},
  {slug:'islamic',label:'Faith & Reflection',mode:'QURAN_SCIENCE',keywords:/quran|qur’an|hadith|islam|mosque|prophet|allah|কুরআন|কোরআন|হাদিস|ইসলাম|মসজিদ/i},
 ];
+export const PERSONAL_CATEGORY_ANGLES={
+ 'modern-tech':'Today angle: one just-announced chip, phone, space or gadget development explained for everyday users.',
+ 'ai-tools':'Today angle: one concrete AI tool or harness workflow readers can try this week, with honest limits.',
+ 'tips-tricks':'Today angle: one specific Windows, Android, laptop or phone setting/trick, explained step by step in prose.',
+ 'problem-solving':'Today angle: one common tech problem (security, battery, sync, error) with a logical diagnosis path.',
+ 'life-hacks':'Today angle: one daily-life hack using a phone, app or smart device readers already own.',
+ 'entrepreneurship':'Today angle: one practical lesson for building or selling a small tech product in Bangladesh.',
+ 'future-skills':'Today angle: one future skill worth learning next, with a realistic first-week practice plan.',
+ 'finance':'Today angle: one personal-finance habit or banking/mobile-money concept explained simply, no advice or returns promises.',
+ 'ai-agents':'Today angle: one concrete agentic-coding workflow, shown through a small realistic task.',
+ 'islamic':'Today angle: reflect on the supplied verified reference meaning only; no invented quotations.',
+};
 export function planPersonalCategory(recentSlugs=[]){
  const counts=new Map(),lastSeen=new Map();
  (recentSlugs||[]).forEach((slug,index)=>{if(!slug)return;counts.set(slug,(counts.get(slug)||0)+1);lastSeen.set(slug,index);});
@@ -276,7 +288,7 @@ export function personalContentPrompt({page,post,topic='',course=null,sources=[]
  const editorial=compact?'Personal voice: CSE graduate / Software Engineer for peers. No religious framing unless the source is explicitly religious. Every point concrete.':'Editorial identity: this is a CSE graduate / Software Engineer / Tech Specialist writing for peers and learners. Never add religious framing, Allah/God analogies, Quran/hadith references or Muslim-polymath history unless the supplied topic or source is explicitly religious (then use QURAN_SCIENCE with needs_human_ref unless a verified reference is supplied). Generic faith-and-AI analogies are off-topic for this profile; reinterpret any such brief toward the nearest technology topic above. Never write random motivational filler: every point must carry a concrete fact, step, example or consequence.';
  return `${language}
 ${courseText}
-${categoryAssignment?`Category assignment (use exactly): ${categoryAssignment.label} (mode ${categoryAssignment.mode}). Write only within this category today; do not drift to another category${categoryAssignment.reference?`. VERIFIED_REFERENCE supplied: "${categoryAssignment.reference.meaning}" — ${categoryAssignment.reference.reference}. You may use this supplied meaning; set grounding_status "verified" and image_spec.reference_overlay to "${categoryAssignment.reference.reference}"`:''}.`:'Choose exactly one mode for this draft: '+PERSONAL_MODES.join(', ')+'.'}
+${categoryAssignment?`Category assignment (use exactly): ${categoryAssignment.label} (mode ${categoryAssignment.mode}). ${PERSONAL_CATEGORY_ANGLES[categoryAssignment.slug]||''} Write only within this category today; do not drift to another category${categoryAssignment.reference?`. VERIFIED_REFERENCE supplied: "${categoryAssignment.reference.meaning}" — ${categoryAssignment.reference.reference}. You may use this supplied meaning; set grounding_status "verified" and image_spec.reference_overlay to "${categoryAssignment.reference.reference}"`:''}.`:'Choose exactly one mode for this draft: '+PERSONAL_MODES.join(', ')+'.'}
 ${languageChoice}
 ${guidance}
 ${grounding}
@@ -333,6 +345,7 @@ export async function generatePersonalContent({page,post,connection,secret,topic
    if(effectiveCategory&&categoryAssignment?.driftedFrom)lint.warnings.push(`Content format: draft drifted from assigned ${categoryAssignment.driftedFrom} category; labelled ${effectiveCategory.slug} by content.`);
   const bodyPointCount=content.caption.body_points.length;
   if(bodyPointCount<3||bodyPointCount>6)lint.warnings.push('Content format: body_points should be 3-6 concise practical lines.');
+  if(effectiveCategory&&categoryAssignment?.driftedFrom&&attempt===0)lint.errors.push(`Content format: draft drifted from assigned ${categoryAssignment.driftedFrom} category to ${effectiveCategory.slug}; rewrite it within the assigned category today.`);
   if(lint.errors.length){
    lastError=lint.errors.join(' ');
    if(attempt===0){await onCorrection(lint.errors);continue;}
